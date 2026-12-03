@@ -95,7 +95,7 @@ export interface Room {
   bld: string
   eq: string[]
   open: string
-  st: '正常' | '維護中'
+  st: '正常' | '維護中' | '停用'
 }
 
 export interface LogEntry {

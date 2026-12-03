@@ -113,9 +113,20 @@ export type StudentSort = keyof typeof STUDENT_SORTS
 export const ROLES = { admin: '管理者（排課老師）', teacher: '老師' } as const
 export type Role = keyof typeof ROLES
 
-/** 密碼規則：至少 10 碼，需同時含英文字母、數字與符號 */
+/** 密碼規則：至少 12 碼，需同時含英文字母、數字與符號（bcrypt 上限 72 bytes） */
 export const PASSWORD_RULE = {
-  minLength: 10,
-  pattern: /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{10,72}$/,
-  hint: '至少 10 碼，需包含英文字母、數字與符號',
+  minLength: 12,
+  maxLength: 72,
+  pattern: /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{12,72}$/,
+  hint: '至少 12 碼，需包含英文字母、數字與符號',
 } as const
+
+/**
+ * 作品集示範帳號。每位訪客都有自己的沙盒，這組密碼刻意公開在登入頁，
+ * 不是正式環境的密鑰；正式部署時請關閉示範模式並改用自己的帳號。
+ */
+export const DEMO_ACCOUNTS = [
+  { username: 'lin.pj', password: 'Demo@Admin2026', label: '管理者（排課老師）', name: '林佩君' },
+  { username: 'wang.dm', password: 'Demo@Teacher2026', label: '老師', name: '王大明' },
+  { username: 'lee.ml', password: 'Welcome@2026!', label: '首次登入（需變更密碼）', name: '李美玲' },
+] as const

@@ -1,6 +1,6 @@
 // 排課規則：純函式，前端即時顯示、後端寫入前驗證都用同一份
-import { DAYS, SLOTS } from './constants'
-import type { Conflict, Course, ForcedSlot, Room, Teacher } from './types'
+import { DAYS, LEVELS, SLOTS } from './constants'
+import type { Conflict, Course, ForcedSlot, Room, Student, Teacher } from './types'
 
 type Slotted = Pick<Course, 'day' | 'start' | 'dur'>
 
@@ -156,3 +156,66 @@ export function weekNo(date: Date, termStart: Date) {
   const ms = date.getTime() - termStart.getTime()
   return Math.floor(ms / (7 * 864e5)) + 1
 }
+
+/* ---------- 自動分配下一季 ---------- */
+
+/** 一季升一級（H 級為最高） */
+export const nextLevel = (l: string) =>
+  (LEVELS as readonly string[]).includes(l)
+    ? LEVELS[Math.min(LEVELS.length - 1, LEVELS.indexOf(l as (typeof LEVELS)[number]) + 1)]!
+    : l
+/** 下一季班別代碼：升一級、保留時段與平行班序號 */
+export const nextCode = (c: Pick<Course, 'level' | 'slot' | 'grp' | 'sec'>) =>
+  nextLevel(c.level) + c.slot + (c.grp ? '-' + c.sec : '')
+
+export type NextTermScope = 'structure' | 'teacher' | 'students'
+export type StudentPlanStatus = '自動分配' | '待確認續讀' | '不續讀' | '建議重新分級' | '待確認' | '送智慧分班'
+export interface NextTermPlan {
+  map: { src: Course; code: string; level: string; teacher: string | null }[]
+  stu: { s: Student; to: string; st: StudentPlanStatus; why: string }[]
+}
+
+/** 依本季課程與學生狀態，產生下一季班別對照與學生分配預覽 */
+export function planNextTerm(courses: Course[], students: Student[], term: string, scope: NextTermScope): NextTermPlan {
+  const src = courses.filter((c) => c.term === term && c.type !== '選修')
+  const map = src.map((c) => ({
+    src: c,
+    code: nextCode(c),
+    level: nextLevel(c.level),
+    teacher: scope === 'structure' ? null : c.teacher,
+  }))
+  const stu = students
+    .filter((s) => s.active)
+    .map((s): NextTermPlan['stu'][number] => {
+      const c = src.find((x) => x.students.includes(s.id))
+      if (s.type === 'cont') {
+        const to = c ? nextCode(c) : nextLevel(s.level) + s.sec
+        if (s.renew === '確定續讀')
+          return { s, to, st: '自動分配', why: `確定續讀・${s.level}級 → ${nextLevel(s.level)}級（保留原時段）` }
+        if (s.renew === '未回覆') return { s, to, st: '待確認續讀', why: '尚未回覆是否續讀，確認後才自動分配' }
+        return { s, to: '—', st: '不續讀', why: '學生表示不續讀' }
+      }
+      if (s.type === 'ret') {
+        const re = s.gap >= 2
+        return {
+          s,
+          to: re ? s.level + s.sec : nextLevel(s.level) + s.sec,
+          st: re ? '建議重新分級' : '待確認',
+          why: `最近 ${s.hist[0] ? s.hist[0][0] : '—'} ${s.level}級，空 ${s.gap} 季` + (re ? '，暫不升級' : '，升一級'),
+        }
+      }
+      if (c)
+        return {
+          s,
+          to: nextCode(c),
+          st: '待確認續讀',
+          why: `本季新生已編入 ${c.code}，續讀確認後升 ${nextLevel(c.level)}級`,
+        }
+      return { s, to: '—', st: '送智慧分班', why: '新生尚未分級，依分級測驗判定' }
+    })
+  return { map, stu }
+}
+
+/** 學生編班狀態 */
+export const placement = (s: Pick<Student, 'id' | 'type'>, courses: Course[], term: string) =>
+  courses.some((c) => c.term === term && c.students.includes(s.id)) ? '已編班' : s.type === 'new' ? '待分級' : '未編班'
