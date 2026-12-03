@@ -1,0 +1,25 @@
+# Render Blueprint：免費方案的 Web Service（Docker），資料庫使用 TiDB Cloud Starter（免費、相容 MySQL、強制 TLS）
+# 在 Render 選 New → Blueprint → 這個 repo，建立時只需要填 DATABASE_URL
+services:
+  - type: web
+    name: clc-scheduling-system
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_SSL
+        value: 'true'
+      - key: COOKIE_SECURE
+        value: 'true'
+      - key: TRUST_PROXY
+        value: '1'
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MAX_SANDBOXES
+        value: '300'
