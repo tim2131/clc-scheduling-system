@@ -10,7 +10,7 @@ import {
 import type { PoolConnection } from 'mysql2/promise'
 import { exec, pool, q, tx } from '../db/pool'
 import { audit } from '../lib/audit'
-import { notFound } from '../lib/errors'
+import { forbidden, notFound } from '../lib/errors'
 import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
 import { loadStudents, nextId, toStudent } from '../services/repo'
@@ -62,9 +62,11 @@ async function insert(conn: PoolConnection, sbx: string, v: StudentCreate) {
 }
 
 export const studentsRouter = Router()
-studentsRouter.use(requireRole('admin'))
+// 老師可以判定級數、寫備註、同步；新增、匯入、停用只有管理者能做
+const adminOnly = requireRole('admin')
+studentsRouter.use(requireRole('admin', 'teacher'))
 
-studentsRouter.post('/', async (req, res) => {
+studentsRouter.post('/', adminOnly, async (req, res) => {
   const v = body(req, studentCreateSchema)
   const sbx = req.sandbox!.id
   const id = await tx(async (conn) => {
@@ -76,7 +78,7 @@ studentsRouter.post('/', async (req, res) => {
 })
 
 /** 匯入（前端已把 Excel／CSV 解析成資料列） */
-studentsRouter.post('/import', async (req, res) => {
+studentsRouter.post('/import', adminOnly, async (req, res) => {
   const { rows } = body(req, studentImportSchema)
   const sbx = req.sandbox!.id
   await tx(async (conn) => {
@@ -89,6 +91,8 @@ studentsRouter.post('/import', async (req, res) => {
 studentsRouter.patch('/:id', async (req, res) => {
   const id = param(req, 'id')
   const v = body(req, studentPatchSchema)
+  if (req.user!.role !== 'admin' && (v.active !== undefined || v.zh || v.en || v.type))
+    throw forbidden('老師只能修改判定級數、備註與偏好時段')
   const sbx = req.sandbox!.id
   const keys = Object.keys(v).filter((k) => k in COLS)
   if (keys.length) {
