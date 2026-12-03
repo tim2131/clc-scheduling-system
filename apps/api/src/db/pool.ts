@@ -12,6 +12,10 @@ export const pool: Pool = mysql.createPool({
   multipleStatements: false,
   // 雲端資料庫：加密連線並驗證憑證
   ssl: config.DB_SSL ? { ca: config.DB_SSL_CA?.replace(/\\n/g, '\n'), rejectUnauthorized: true } : undefined,
+  allowPublicKeyRetrieval: !!config.DB_ALLOW_PUBLIC_KEY_RETRIEVAL,
+  // 雲端資料庫可能主動斷掉閒置太久的連線：定期送 keep-alive，閒置連線 60 秒後釋放
+  enableKeepAlive: true,
+  idleTimeout: 60_000,
   // JSON 欄位一律以字串取回再自行解析：MySQL 回報 JSON 型別、MariaDB 回報 BLOB（LONGTEXT），
   // 兩者自動解析的行為不同，統一處理才不會出錯（本系統沒有其他 TEXT/BLOB 欄位）
   typeCast: (field, next) => (field.type === 'JSON' || field.type === 'BLOB' ? field.string('utf8') : next()),

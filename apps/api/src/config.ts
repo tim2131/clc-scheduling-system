@@ -25,6 +25,11 @@ const schema = z.object({
   DB_SSL: bool,
   /** 雲端資料庫提供的 CA 憑證（PEM 內容，換行可寫成 \n） */
   DB_SSL_CA: z.string().optional(),
+  /**
+   * MySQL 8.4 預設的 caching_sha2_password 在未加密連線時需要取得伺服器公鑰。
+   * 只在資料庫與 API 位於同一個私有網路（Docker Compose、CI）時開啟；公開網路請改用 DB_SSL。
+   */
+  DB_ALLOW_PUBLIC_KEY_RETRIEVAL: bool,
   /** 正式環境由 API 一併提供前端靜態檔（React build 的資料夾） */
   WEB_DIST: z.string().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),

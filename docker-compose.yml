@@ -31,6 +31,8 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: mysql://sched:${DB_PASSWORD:-sched}@db:3306/sched
+      # 資料庫只在 Compose 內部網路，允許取得 MySQL 8.4 的公鑰完成登入
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
       # 留空會在啟動時自動產生隨機密鑰（重啟後需重新登入）；正式上線請在 .env 設定固定值
       JWT_SECRET: ${PROD_JWT_SECRET:-}
       CORS_ORIGINS: ${APP_URL:-http://localhost:8080}
