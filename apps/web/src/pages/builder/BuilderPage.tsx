@@ -986,7 +986,9 @@ function BuilderPage() {
           <div className="lab2">上課學生 :</div>
           <div className="counts">
             全部人數：{b!.cap} 人　可選人數：{students.length} 人　已選人數：
-            <span style={{ color: cur.students.length > b!.cap ? '#b83a2e' : 'inherit' }}>{cur.students.length}</span>{' '}
+            <span style={{ color: cur.students.length > b!.cap ? '#b83a2e' : 'inherit' }}>
+              {cur.students.length}
+            </span>{' '}
             人
             {rm && cur.students.length > rm.cap && (
               <span className="chip red">
