@@ -7,7 +7,7 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "build": "tsup",
     "start": "node --env-file-if-exists=../../.env dist/index.js",
-    "db:setup:prod": "node dist/setup.js",
+    "db:setup:prod": "node dist/db/setup.js",
     "db:setup": "tsx --env-file-if-exists=../../.env src/db/setup.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

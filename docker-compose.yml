@@ -1,0 +1,46 @@
+# 一鍵啟動：docker compose up --build
+#   網站     http://localhost:8080
+#   MySQL    127.0.0.1:3307（帳號 sched / 密碼見 .env，避開本機常用的 3306）
+# 只要資料庫（開發時前後端用 npm run dev）：docker compose up -d db
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: sched
+      MYSQL_USER: sched
+      MYSQL_PASSWORD: ${DB_PASSWORD:-sched}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-change-me-root}
+    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_unicode_ci']
+    ports:
+      - '127.0.0.1:${DB_PORT:-3307}:3306'
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-usched', '-p${DB_PASSWORD:-sched}']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://sched:${DB_PASSWORD:-sched}@db:3306/sched
+      # 留空會在啟動時自動產生隨機密鑰（重啟後需重新登入）；正式上線請在 .env 設定固定值
+      JWT_SECRET: ${PROD_JWT_SECRET:-}
+      CORS_ORIGINS: ${APP_URL:-http://localhost:8080}
+      # 本機用 http 測試；部署到 HTTPS 時改成 true
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      SANDBOX_TTL_HOURS: ${SANDBOX_TTL_HOURS:-24}
+      MAX_SANDBOXES: ${MAX_SANDBOXES:-500}
+    ports:
+      - '${APP_PORT:-8080}:4000'
+
+volumes:
+  db-data:

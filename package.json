@@ -8,18 +8,20 @@
     "apps/*"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20.6"
   },
   "scripts": {
-    "dev": "npm run dev --workspace apps/api & npm run dev --workspace apps/web",
-    "dev:api": "npm run dev --workspace apps/api",
-    "dev:web": "npm run dev --workspace apps/web",
-    "build": "npm run build --workspace apps/api && npm run build --workspace apps/web",
-    "db:setup": "npm run db:migrate --workspace apps/api",
+    "dev": "npm run dev -w @sched/api & npm run dev -w @sched/web",
+    "dev:api": "npm run dev -w @sched/api",
+    "dev:web": "npm run dev -w @sched/web",
+    "build": "npm run build -w @sched/web && npm run build -w @sched/api",
+    "db:setup": "npm run db:setup -w @sched/api",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "start": "npm run start -w @sched/api",
+    "db:up": "docker compose up -d db",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "prettier": "^3.3.3",
