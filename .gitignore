@@ -1,0 +1,23 @@
+# 相依套件與建置產物
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# 環境變數（機密，絕不進版控）
+.env
+.env.*
+!.env.example
+
+# 測試輸出
+playwright-report/
+test-results/
+
+# 系統／編輯器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
