@@ -15,6 +15,7 @@ import {
   type Teacher,
 } from '@sched/shared'
 import { api } from '../lib/api'
+import { toast } from '../ui/store'
 
 const bootstrapQuery = { queryKey: ['bootstrap'], queryFn: () => api.get<Bootstrap>('/bootstrap'), staleTime: 60e3 }
 export const useBootstrap = (enabled: boolean) => useQuery({ ...bootstrapQuery, enabled })
@@ -91,7 +92,7 @@ export async function run<T>(p: Promise<T>, onError?: (msg: string) => void): Pr
   } catch (e) {
     const msg = e instanceof Error ? e.message : '系統發生錯誤'
     if (onError) onError(msg)
-    else (await import('../ui/store')).toast(msg)
+    else toast(msg)
     return null
   }
 }
