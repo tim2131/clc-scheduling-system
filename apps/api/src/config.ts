@@ -21,6 +21,10 @@ const schema = z.object({
   SANDBOX_TTL_HOURS: z.coerce.number().positive().default(24),
   MAX_SANDBOXES: z.coerce.number().int().positive().default(500),
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(120),
+  /** 雲端資料庫要求加密連線時設為 true（例如 Aiven、TiDB Cloud） */
+  DB_SSL: bool,
+  /** 雲端資料庫提供的 CA 憑證（PEM 內容，換行可寫成 \n） */
+  DB_SSL_CA: z.string().optional(),
   /** 正式環境由 API 一併提供前端靜態檔（React build 的資料夾） */
   WEB_DIST: z.string().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),

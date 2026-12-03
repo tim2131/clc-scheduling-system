@@ -10,6 +10,8 @@ export const pool: Pool = mysql.createPool({
   dateStrings: true,
   // 一律使用參數化查詢；關閉一次送多句 SQL，降低注入風險
   multipleStatements: false,
+  // 雲端資料庫：加密連線並驗證憑證
+  ssl: config.DB_SSL ? { ca: config.DB_SSL_CA?.replace(/\\n/g, '\n'), rejectUnauthorized: true } : undefined,
   // JSON 欄位一律以字串取回再自行解析：MySQL 回報 JSON 型別、MariaDB 回報 BLOB（LONGTEXT），
   // 兩者自動解析的行為不同，統一處理才不會出錯（本系統沒有其他 TEXT/BLOB 欄位）
   typeCast: (field, next) => (field.type === 'JSON' || field.type === 'BLOB' ? field.string('utf8') : next()),

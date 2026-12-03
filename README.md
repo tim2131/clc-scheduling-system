@@ -128,8 +128,8 @@ API 測試會清空並重建測試資料庫，預設連 `mysql://sched:sched@127
 
 正式環境一律使用 HTTPS。建議選會自動簽發憑證的平台：
 
-1. **資料庫**：任一 MySQL 8 服務（例如 Railway、Aiven、雲端主機上的 MySQL）。
-2. **應用程式**：用本專案的 `Dockerfile` 部署到 Render、Railway、Fly.io 等，平台會提供 `https://` 網址，也能綁自己的網域。
+1. **資料庫**：任一 MySQL 8 服務，例如 [Aiven for MySQL](https://aiven.io/mysql)（有免費方案）、Railway、雲端主機上的 MySQL。
+2. **應用程式**：用本專案的 `Dockerfile` 部署到 [Render](https://render.com)（New → Web Service → 選這個 repo，Runtime 選 Docker），或 Railway、Fly.io。平台會提供 `https://` 網址，也能綁自己的網域。免費方案閒置一段時間會休眠，第一次開啟要等幾十秒。
 3. **環境變數**：
 
    | 變數            | 值                                   |
