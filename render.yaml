@@ -19,6 +19,9 @@ services:
         value: 'true'
       - key: TRUST_PROXY
         value: '1'
+      # Render 前面是 Cloudflare，這個標頭由 Cloudflare 覆寫，訪客無法偽造
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
       - key: JWT_SECRET
         generateValue: true
       - key: MAX_SANDBOXES

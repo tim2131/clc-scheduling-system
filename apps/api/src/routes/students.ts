@@ -10,6 +10,7 @@ import {
 import type { PoolConnection } from 'mysql2/promise'
 import { exec, pool, q, tx } from '../db/pool'
 import { audit } from '../lib/audit'
+import { localNow } from '../lib/time'
 import { forbidden, notFound } from '../lib/errors'
 import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
@@ -31,7 +32,7 @@ const COLS: Record<string, [string, boolean]> = {
   renew: ['renew', false],
 }
 
-const now = () => new Date().toISOString().slice(0, 16).replace('T', ' ')
+const now = () => localNow().slice(0, 16)
 
 async function insert(conn: PoolConnection, sbx: string, v: StudentCreate) {
   const id = await nextId(conn, 'students', sbx, 'S115', 4)

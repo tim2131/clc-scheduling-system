@@ -1,8 +1,12 @@
-import rateLimit from 'express-rate-limit'
+import type { Request } from 'express'
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
 import { config } from '../config'
+import { clientIp } from '../lib/ip'
 
 const message = (msg: string) => ({ error: { code: 'RATE_LIMIT', message: msg } })
 const skip = () => config.isTest
+/** 依訪客真實 IP 計數（IPv6 以 /56 網段計算，避免換位址繞過） */
+const keyGenerator = (req: Request) => ipKeyGenerator(clientIp(req))
 
 /** 全部 API：每個 IP 每分鐘 300 次 */
 export const apiLimiter = rateLimit({
@@ -10,6 +14,7 @@ export const apiLimiter = rateLimit({
   limit: 300,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
+  keyGenerator,
   message: message('請求太頻繁，請稍後再試'),
   skip,
 })
@@ -20,6 +25,7 @@ export const loginLimiter = rateLimit({
   limit: 20,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
+  keyGenerator,
   message: message('登入嘗試次數過多，請 15 分鐘後再試'),
   skip,
 })
@@ -30,6 +36,7 @@ export const sandboxLimiter = rateLimit({
   limit: 30,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
+  keyGenerator,
   message: message('建立示範環境太頻繁，請稍後再試'),
   skip: (req) => skip() || !!req.sandbox,
 })

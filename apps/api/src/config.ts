@@ -34,6 +34,13 @@ const schema = z.object({
   WEB_DIST: z.string().optional(),
   /** Render 會自動提供服務的公開網址，直接加進允許來源 */
   RENDER_EXTERNAL_URL: z.string().url().optional(),
+  /**
+   * 平台前面的 CDN 會覆寫、無法偽造的訪客 IP 標頭，逗號分隔依序嘗試（例如 Render 前面的 Cloudflare 用 cf-connecting-ip）。
+   * 只能在確定請求一定經過該 CDN 時設定，否則訪客可以自己帶這個標頭偽造 IP。
+   */
+  CLIENT_IP_HEADER: z.string().optional(),
+  /** 日誌時間使用的時區 */
+  APP_TIMEZONE: z.string().default('Asia/Taipei'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 })
 
@@ -63,6 +70,10 @@ export const config = {
   isTest: env.NODE_ENV === 'test',
   corsOrigins: [...env.CORS_ORIGINS.split(','), env.RENDER_EXTERNAL_URL ?? '']
     .map((s) => s.trim().replace(/\/$/, ''))
+    .filter(Boolean),
+  clientIpHeaders: (env.CLIENT_IP_HEADER ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
   cookieSecure: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
 }
