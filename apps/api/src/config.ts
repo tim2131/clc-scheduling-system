@@ -21,7 +21,7 @@ const schema = z.object({
   SANDBOX_TTL_HOURS: z.coerce.number().positive().default(24),
   MAX_SANDBOXES: z.coerce.number().int().positive().default(500),
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(120),
-  /** 雲端資料庫要求加密連線時設為 true（例如 Aiven、TiDB Cloud） */
+  /** 雲端資料庫要求加密連線時設為 true（例如 TiDB Cloud） */
   DB_SSL: bool,
   /** 雲端資料庫提供的 CA 憑證（PEM 內容，換行可寫成 \n） */
   DB_SSL_CA: z.string().optional(),
@@ -32,6 +32,8 @@ const schema = z.object({
   DB_ALLOW_PUBLIC_KEY_RETRIEVAL: bool,
   /** 正式環境由 API 一併提供前端靜態檔（React build 的資料夾） */
   WEB_DIST: z.string().optional(),
+  /** Render 會自動提供服務的公開網址，直接加進允許來源 */
+  RENDER_EXTERNAL_URL: z.string().url().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 })
 
@@ -59,8 +61,8 @@ export const config = {
   JWT_SECRET: jwtSecret,
   isProd: env.NODE_ENV === 'production',
   isTest: env.NODE_ENV === 'test',
-  corsOrigins: env.CORS_ORIGINS.split(',')
-    .map((s) => s.trim())
+  corsOrigins: [...env.CORS_ORIGINS.split(','), env.RENDER_EXTERNAL_URL ?? '']
+    .map((s) => s.trim().replace(/\/$/, ''))
     .filter(Boolean),
   cookieSecure: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
 }

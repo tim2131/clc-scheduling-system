@@ -1,5 +1,5 @@
 -- 每位訪客一個沙盒；所有資料表都以 (sandbox_id, id) 為主鍵，刪除沙盒時連帶清除
-CREATE TABLE sandboxes (
+CREATE TABLE IF NOT EXISTS sandboxes (
   id           CHAR(22)    NOT NULL,
   created_at   DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_seen_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -8,7 +8,7 @@ CREATE TABLE sandboxes (
   KEY idx_sandboxes_last_seen (last_seen_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
   id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   sandbox_id      CHAR(22)     NOT NULL,
   username        VARCHAR(32)  NOT NULL,
@@ -27,7 +27,7 @@ CREATE TABLE users (
   CONSTRAINT fk_users_sandbox FOREIGN KEY (sandbox_id) REFERENCES sandboxes (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE rooms (
+CREATE TABLE IF NOT EXISTS rooms (
   sandbox_id  CHAR(22)     NOT NULL,
   id          VARCHAR(16)  NOT NULL,
   name        VARCHAR(24)  NOT NULL,
@@ -40,7 +40,7 @@ CREATE TABLE rooms (
   CONSTRAINT fk_rooms_sandbox FOREIGN KEY (sandbox_id) REFERENCES sandboxes (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE teachers (
+CREATE TABLE IF NOT EXISTS teachers (
   sandbox_id  CHAR(22)     NOT NULL,
   id          VARCHAR(8)   NOT NULL,
   name        VARCHAR(16)  NOT NULL,
@@ -58,7 +58,7 @@ CREATE TABLE teachers (
   CONSTRAINT fk_teachers_sandbox FOREIGN KEY (sandbox_id) REFERENCES sandboxes (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE students (
+CREATE TABLE IF NOT EXISTS students (
   sandbox_id  CHAR(22)     NOT NULL,
   id          VARCHAR(12)  NOT NULL,
   zh          VARCHAR(16)  NOT NULL,
@@ -87,7 +87,7 @@ CREATE TABLE students (
   CONSTRAINT fk_students_sandbox FOREIGN KEY (sandbox_id) REFERENCES sandboxes (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE courses (
+CREATE TABLE IF NOT EXISTS courses (
   sandbox_id  CHAR(22)     NOT NULL,
   id          VARCHAR(8)   NOT NULL,
   term        VARCHAR(64)  NOT NULL,
@@ -112,7 +112,7 @@ CREATE TABLE courses (
   CONSTRAINT ck_courses_time CHECK (day BETWEEN 1 AND 7 AND start_hour BETWEEN 8 AND 17 AND duration BETWEEN 1 AND 4 AND start_hour + duration <= 18)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE course_students (
+CREATE TABLE IF NOT EXISTS course_students (
   sandbox_id  CHAR(22)     NOT NULL,
   course_id   VARCHAR(8)   NOT NULL,
   student_id  VARCHAR(12)  NOT NULL,
@@ -123,7 +123,7 @@ CREATE TABLE course_students (
   CONSTRAINT fk_cs_student FOREIGN KEY (sandbox_id, student_id) REFERENCES students (sandbox_id, id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE logs (
+CREATE TABLE IF NOT EXISTS logs (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   sandbox_id  CHAR(22)     NOT NULL,
   at          DATETIME     NOT NULL,
@@ -136,7 +136,7 @@ CREATE TABLE logs (
   CONSTRAINT fk_logs_sandbox FOREIGN KEY (sandbox_id) REFERENCES sandboxes (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE settings (
+CREATE TABLE IF NOT EXISTS settings (
   sandbox_id  CHAR(22)     NOT NULL,
   k           VARCHAR(32)  NOT NULL,
   v           JSON         NOT NULL,
