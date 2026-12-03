@@ -1,0 +1,12 @@
+{
+  "name": "華語中心排課系統",
+  "short_name": "排課系統",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "theme_color": "#d35014",
+  "background_color": "#ecf1f5",
+  "display": "standalone",
+  "start_url": "/"
+}

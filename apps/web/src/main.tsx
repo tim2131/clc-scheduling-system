@@ -1,0 +1,38 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { App } from './App'
+import './styles/app.css'
+import './styles/extra.css'
+
+// 與原型相同：桌機依 1920 寬等比縮放，手機與平板維持原尺寸
+function fitZoom() {
+  const w = window.innerWidth
+  const desk = w >= 1100
+  const h = document.documentElement
+  h.classList.toggle('dz', desk)
+  const z = desk ? Math.min(1, Math.max(0.7, w / 1920)) : 1
+  h.style.zoom = desk ? String(z) : ''
+  h.style.setProperty('--z', String(z))
+}
+fitZoom()
+window.addEventListener('resize', fitZoom)
+const onScroll = () => document.documentElement.classList.toggle('scrolled', window.scrollY > 40)
+window.addEventListener('scroll', onScroll, { passive: true })
+
+const qc = new QueryClient({
+  defaultOptions: {
+    queries: { refetchOnWindowFocus: false, retry: (n, e) => n < 1 && !(e as { status?: number }).status },
+  },
+})
+
+createRoot(document.getElementById('app')!).render(
+  <StrictMode>
+    <QueryClientProvider client={qc}>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </QueryClientProvider>
+  </StrictMode>,
+)

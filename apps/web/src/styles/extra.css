@@ -1,0 +1,54 @@
+/* React 版補充樣式：原型以 span 做的頁碼改成 button（鍵盤可操作），外觀維持一致 */
+.pg .pgb {
+  padding: 7px 14px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+  font: inherit;
+  color: inherit;
+}
+.pg .pgb:last-child {
+  border-right: 0;
+}
+.pg .pgb.on {
+  background: var(--teal);
+  color: #fff;
+}
+.pg .pgb:disabled {
+  color: #aab;
+  cursor: default;
+}
+@media (max-width: 600px) {
+  .pg .pgb {
+    padding: 5px 9px;
+  }
+}
+.in.bad {
+  border-color: var(--red) !important;
+  background: #fff8f7;
+}
+.demoacc .btn {
+  height: auto;
+  min-height: 38px;
+  padding: 6px 12px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  text-align: left;
+}
+.demoacc .mono {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.totop {
+  border: 0;
+  padding: 0;
+}
+button:focus-visible,
+a:focus-visible,
+.in:focus-visible {
+  outline: 3px solid rgba(40, 115, 125, 0.45);
+  outline-offset: 2px;
+}
