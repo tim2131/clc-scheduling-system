@@ -70,8 +70,9 @@ export function UiHost() {
     if (!ui.modal) return
     const prev = document.activeElement as HTMLElement | null
     const el = modalRef.current
-    const first = el?.querySelector<HTMLElement>('[autofocus], input, select, textarea, button:not(.x)')
-    first?.focus()
+    // 有指定 autofocus 的才聚焦；否則聚焦彈窗本身，避免長表單一打開就捲到中間
+    const first = el?.querySelector<HTMLElement>('[autofocus]')
+    ;(first ?? el)?.focus({ preventScroll: true })
     return () => prev?.focus?.()
   }, [ui.modal?.id])
 
@@ -85,7 +86,14 @@ export function UiHost() {
             if (e.target === e.currentTarget && !ui.modal?.cls?.includes('nox')) closeModal()
           }}
         >
-          <div className={'modal ' + (ui.modal.cls ?? '')} role="dialog" aria-modal="true" ref={modalRef}>
+          <div
+            className={'modal ' + (ui.modal.cls ?? '')}
+            role="dialog"
+            aria-modal="true"
+            ref={modalRef}
+            tabIndex={-1}
+            style={{ outline: 'none' }}
+          >
             <header>
               {ui.modal.title}
               {!ui.modal.cls?.includes('nox') && (
