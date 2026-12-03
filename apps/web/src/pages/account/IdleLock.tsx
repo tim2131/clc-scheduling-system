@@ -16,6 +16,13 @@ export function IdleLock({ minutes }: { minutes: number }) {
   const setUser = useSetUser()
   const nav = useNavigate()
 
+  // 系統設定的「預覽閒置鎖定畫面」
+  useEffect(() => {
+    const f = () => setLocked(true)
+    window.addEventListener('sched:lock', f)
+    return () => window.removeEventListener('sched:lock', f)
+  }, [])
+
   useEffect(() => {
     if (locked) return
     const reset = () => {

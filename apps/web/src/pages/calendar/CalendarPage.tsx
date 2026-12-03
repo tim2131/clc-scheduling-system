@@ -196,7 +196,7 @@ function GEvent({ c, k, n, drag, d }: { c: Course; k: number; n: number; drag: b
   )
 }
 
-function GGrid({
+export function GGrid({
   list,
   dates,
   drag,

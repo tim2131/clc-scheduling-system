@@ -12,7 +12,7 @@ import { openCourseView } from '../pages/calendar/CourseView'
 import { openStudentEdit } from '../pages/students/StudentEdit'
 import { openTeacherEdit } from '../pages/teachers/TeacherEdit'
 import { openPasswordModal, openProfileModal } from '../pages/account/AccountModals'
-import { typeLabel } from '../pages/common'
+import { StudentInfoPop, typeLabel } from '../pages/common'
 import { Footer } from './Footer'
 import { Logo } from './Logo'
 
@@ -373,6 +373,7 @@ export function AppLayout({ children, wide, home }: { children: ReactNode; wide:
         {children}
       </main>
       <Footer />
+      <StudentInfoPop />
       <button
         className="totop noprint"
         id="totop"
