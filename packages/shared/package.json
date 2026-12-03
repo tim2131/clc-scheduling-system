@@ -1,0 +1,16 @@
+{
+  "name": "@sched/shared",
+  "version": "1.0.0",
+  "private": true,
+  "description": "前後端共用的型別、常數與排課規則（衝堂、時數、班別代碼）",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.4"
+  }
+}
