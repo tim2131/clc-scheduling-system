@@ -13,7 +13,7 @@ nextTermRouter.use(requireRole('admin'))
 
 /** 正式發佈下一季預排課表：依本季課程產生下一季課程，續讀生自動升級分配 */
 nextTermRouter.post('/publish', async (req, res) => {
-  const { scope, overrides } = body(req, nextTermPublishSchema)
+  const { scope, overrides, studentTo } = body(req, nextTermPublishSchema)
   const sbx = req.sandbox!.id
   const ids = await tx(async (conn) => {
     const settings = await loadSettings(conn, sbx)
@@ -49,7 +49,9 @@ nextTermRouter.post('/publish', async (req, res) => {
         ],
       )
       const students =
-        scope === 'students' ? plan.stu.filter((x) => x.to === m.code && x.st === '自動分配').map((x) => x.s.id) : []
+        scope === 'students'
+          ? plan.stu.filter((x) => (studentTo[x.s.id] ?? x.to) === m.code && x.st === '自動分配').map((x) => x.s.id)
+          : []
       if (students.length)
         await exec(conn, 'INSERT INTO course_students (sandbox_id, course_id, student_id, position) VALUES ?', [
           students.map((s, i) => [sbx, id, s, i]),

@@ -172,6 +172,8 @@ export const nextTermPublishSchema = z.object({
   scope: z.enum(['structure', 'teacher', 'students']),
   /** 第 3 步手動調整的教師／教室：{ 來源課程 id: {teacher, room} } */
   overrides: z.record(z.string().max(8), z.object({ teacher: id(8).optional(), room: id(16).optional() })).default({}),
+  /** 第 2 步手動調整的學生分配：{ 學號: 下一季班別代碼 } */
+  studentTo: z.record(z.string().max(12), z.string().max(8)).default({}),
 })
 
 export type CourseCreate = z.infer<typeof courseCreateSchema>
