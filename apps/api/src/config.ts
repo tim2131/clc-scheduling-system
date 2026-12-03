@@ -1,4 +1,5 @@
 // 環境變數集中在這裡驗證；缺少或格式錯誤時直接拒絕啟動
+import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 
 const bool = z
@@ -11,7 +12,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().default(4000),
   DATABASE_URL: z.string().url().default('mysql://sched:sched@127.0.0.1:3306/sched'),
   /** 簽發登入憑證的密鑰，正式環境至少 32 字元 */
-  JWT_SECRET: z.string().min(16).default('dev-only-secret-change-me-please'),
+  JWT_SECRET: z.string().optional(),
   /** 允許跨網域呼叫 API 的前端網址，逗號分隔 */
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   /** 部署在反向代理後面時設為 1，才能取得真實 IP */
@@ -20,6 +21,8 @@ const schema = z.object({
   SANDBOX_TTL_HOURS: z.coerce.number().positive().default(24),
   MAX_SANDBOXES: z.coerce.number().int().positive().default(500),
   SESSION_IDLE_MINUTES: z.coerce.number().int().positive().default(120),
+  /** 正式環境由 API 一併提供前端靜態檔（React build 的資料夾） */
+  WEB_DIST: z.string().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 })
 
@@ -30,13 +33,21 @@ if (!parsed.success) {
 }
 const env = parsed.data
 
-if (env.NODE_ENV === 'production' && (env.JWT_SECRET.length < 32 || env.JWT_SECRET.startsWith('dev-only'))) {
-  console.error('正式環境必須設定至少 32 字元的 JWT_SECRET')
-  process.exit(1)
-}
+// 簽章密鑰：正式環境沒設定就自動產生隨機值（重啟後要重新登入）；設定了但太弱則拒絕啟動
+let jwtSecret = env.JWT_SECRET?.trim() || ''
+if (env.NODE_ENV === 'production') {
+  if (!jwtSecret) {
+    jwtSecret = randomBytes(48).toString('base64url')
+    console.warn('未設定 JWT_SECRET，已產生暫時的隨機密鑰；伺服器重啟後所有人需重新登入。')
+  } else if (jwtSecret.length < 32 || jwtSecret.startsWith('dev-only')) {
+    console.error('JWT_SECRET 太弱：正式環境請設定至少 32 字元的隨機字串')
+    process.exit(1)
+  }
+} else if (!jwtSecret) jwtSecret = 'dev-only-secret-change-me-please'
 
 export const config = {
   ...env,
+  JWT_SECRET: jwtSecret,
   isProd: env.NODE_ENV === 'production',
   isTest: env.NODE_ENV === 'test',
   corsOrigins: env.CORS_ORIGINS.split(',')

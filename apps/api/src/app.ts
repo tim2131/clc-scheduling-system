@@ -4,6 +4,8 @@ import cors from 'cors'
 import helmet from 'helmet'
 import { pinoHttp } from 'pino-http'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { config } from './config'
 import { pool } from './db/pool'
 import { logger } from './lib/logger'
@@ -35,6 +37,11 @@ export function createApp() {
         return id
       },
       autoLogging: { ignore: (req) => req.url === '/api/health' },
+      // 只記錄必要欄位，不把 cookie、標頭寫進日誌
+      serializers: {
+        req: (req) => ({ id: req.id, method: req.method, url: req.url }),
+        res: (res) => ({ statusCode: res.statusCode }),
+      },
     }),
   )
   app.use(
@@ -51,11 +58,21 @@ export function createApp() {
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
           formAction: ["'self'"],
+          // 只有 HTTPS 部署才要求升級；本機 http://localhost 測試時不能加
+          upgradeInsecureRequests: config.cookieSecure ? [] : null,
         },
       },
+      strictTransportSecurity: config.cookieSecure ? { maxAge: 31536000, includeSubDomains: true } : false,
       crossOriginEmbedderPolicy: false,
     }),
   )
+  // 正式環境一律走 HTTPS：反向代理轉進來的 http 請求直接導到 https（健康檢查除外）
+  if (config.cookieSecure) {
+    app.use((req, res, next) => {
+      if (req.secure || req.path === '/api/health') return next()
+      res.redirect(308, 'https://' + req.get('host') + req.originalUrl)
+    })
+  }
   app.use(cors({ origin: config.corsOrigins, credentials: true }))
   app.use(express.json({ limit: '1mb' }))
   app.use(cookieParser())
@@ -81,6 +98,24 @@ export function createApp() {
   api.use(authed)
 
   app.use('/api', api, notFoundHandler)
+
+  // 正式環境：同一個伺服器提供前端，前後端同網域，cookie 與 CSRF 最單純
+  const dist = config.WEB_DIST ? resolve(config.WEB_DIST) : null
+  if (dist && existsSync(join(dist, 'index.html'))) {
+    app.use(
+      express.static(dist, {
+        index: false,
+        maxAge: '1y',
+        immutable: true,
+        setHeaders: (res, path) => path.endsWith('.html') && res.setHeader('Cache-Control', 'no-cache'),
+      }),
+    )
+    // 前端路由（/calendar、/edit/C001…）都回傳 index.html
+    app.get(/^\/(?!api\/).*/, (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache')
+      res.sendFile(join(dist, 'index.html'))
+    })
+  }
   app.use(errorHandler)
   return app
 }
