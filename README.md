@@ -4,6 +4,8 @@
 
 React 18 ＋ Node.js（Express）＋ MySQL，前後端以 TypeScript 撰寫、共用同一份排課規則。作品集展示版讓**每位訪客都有自己獨立的資料沙盒**，可以放心亂改。
 
+**線上展示：<https://clc-scheduling-system.onrender.com>**（登入頁點一下示範帳號即可進入；免費主機閒置後第一次開啟約需 1 分鐘喚醒）
+
 | 總覽                                        | 行事曆拖曳排課                                            |
 | ------------------------------------------- | --------------------------------------------------------- |
 | ![總覽畫面](docs/screenshots/dashboard.png) | ![拖曳課程到其他時段](docs/screenshots/calendar-drag.png) |
