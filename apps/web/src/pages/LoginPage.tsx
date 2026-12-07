@@ -46,20 +46,31 @@ function ForgotForm({ initial }: { initial: string }) {
   )
 }
 
+type RoleTab = 'admin' | 'teacher' | 'student'
+/** [身分, 分頁名稱, 對應的示範帳號序號, 說明] */
+const ROLE_TABS: [RoleTab, string, number, string][] = [
+  ['admin', '管理者', 0, '排課老師：排課、管理師生與教室、審核學生的調整申請'],
+  ['teacher', '老師', 1, '授課老師：查看自己的課表、填寫開課志願、判定學生級數'],
+  ['student', '學生', 3, '學生：查看自己的分班結果與課表、申請調整上課時段'],
+]
+
 export function LoginPage() {
   const session = useSession()
   const setUser = useSetUser()
   const nav = useNavigate()
   const loc = useLocation()
   const demo = session.data?.demoAccounts ?? []
-  const [u, setU] = useState(() => {
-    try {
-      return localStorage.getItem('rememberUser') ?? demo[0]?.username ?? ''
-    } catch {
-      return demo[0]?.username ?? ''
-    }
-  })
-  const [p, setP] = useState('')
+  // 依身分分頁登入（管理者／老師／學生），每個分頁都已帶入示範帳號，按「登入」即可
+  const [tab, setTab] = useState<RoleTab>('admin')
+  const acc = (t: RoleTab) => demo[ROLE_TABS.find((x) => x[0] === t)![2]]
+  const [u, setU] = useState<string>(() => acc('admin')?.username ?? '')
+  const [p, setP] = useState<string>(() => acc('admin')?.password ?? '')
+  const pick = (t: RoleTab) => {
+    setTab(t)
+    setU(acc(t)?.username ?? '')
+    setP(acc(t)?.password ?? '')
+    setErr('')
+  }
   const [remember, setRemember] = useState(true)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -81,8 +92,9 @@ export function LoginPage() {
       setUser(r.user)
       if (!r.user.mustChangePassword) {
         const from = (loc.state as { from?: string } | null)?.from
-        nav(from && from !== '/login' ? from : r.user.role === 'teacher' ? '/mine' : '/dashboard', { replace: true })
-        setTimeout(() => toast(`歡迎回來，${r.user.name} 老師`), 200)
+        const home = r.user.role === 'student' ? '/my' : r.user.role === 'teacher' ? '/mine' : '/dashboard'
+        nav(from && from !== '/login' && r.user.role !== 'student' ? from : home, { replace: true })
+        setTimeout(() => toast(`歡迎回來，${r.user.name} ${r.user.role === 'student' ? '同學' : '老師'}`), 200)
       }
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : '登入失敗')
@@ -102,8 +114,26 @@ export function LoginPage() {
           login()
         }}
       >
+        <div className="tabs login-tabs" role="tablist" aria-label="登入身分">
+          {ROLE_TABS.map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              id={'lgTab-' + k}
+              aria-selected={tab === k}
+              className={tab === k ? 'on' : ''}
+              onClick={() => pick(k)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="small muted" style={{ margin: '-6px 0 14px' }}>
+          {ROLE_TABS.find((x) => x[0] === tab)![3]}
+        </p>
         <div className="fld" style={{ marginBottom: 16 }}>
-          <label htmlFor="lgU">帳號</label>
+          <label htmlFor="lgU">{tab === 'student' ? '學號' : '帳號'}</label>
           <input className="in" id="lgU" value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" />
         </div>
         <div className="fld" style={{ marginBottom: 10 }}>
@@ -154,6 +184,8 @@ export function LoginPage() {
               style={{ width: '100%', justifyContent: 'space-between', marginBottom: 8 }}
               disabled={busy}
               onClick={() => {
+                const t = ROLE_TABS.find((x) => demo[x[2]]?.username === a.username)
+                if (t) setTab(t[0])
                 setU(a.username)
                 setP(a.password)
                 login(a.username, a.password)
@@ -168,8 +200,8 @@ export function LoginPage() {
             </button>
           ))}
           <p className="small muted" style={{ margin: '10px 0 0' }}>
-            每位訪客都有自己的示範資料，改什麼都不會影響別人；閒置 24 小時後自動清除。首次登入強制變更密碼；閒置 15
-            分鐘自動鎖定。
+            學生帳號是學號，密碼由華語中心發給學生。每位訪客都有自己的示範資料，改什麼都不會影響別人；閒置 24
+            小時後自動清除。首次登入強制變更密碼；閒置 15 分鐘自動鎖定。
           </p>
         </div>
       </form>

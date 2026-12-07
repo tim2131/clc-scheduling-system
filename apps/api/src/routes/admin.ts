@@ -29,7 +29,7 @@ const toAccount = (r: Row): Account => ({
 })
 
 const listAccounts = async (sbx: string) =>
-  (await q(pool, 'SELECT * FROM users WHERE sandbox_id = ? ORDER BY id', [sbx])).map(toAccount)
+  (await q(pool, "SELECT * FROM users WHERE sandbox_id = ? AND role <> 'student' ORDER BY id", [sbx])).map(toAccount)
 const accountId = (raw: unknown) => {
   const n = Number(raw)
   if (!Number.isInteger(n) || n <= 0) throw badRequest('帳號編號不正確')
@@ -63,7 +63,7 @@ adminRouter.patch('/accounts/:id', requireRole('admin'), async (req, res) => {
   const v = body(req, accountPatchSchema)
   const sbx = req.sandbox!.id
   if (id === req.user!.id && (v.status === '停用' || v.role === 'teacher')) throw badRequest('不能停用或降級自己的帳號')
-  const [u] = await q(pool, 'SELECT * FROM users WHERE sandbox_id = ? AND id = ?', [sbx, id])
+  const [u] = await q(pool, "SELECT * FROM users WHERE sandbox_id = ? AND id = ? AND role <> 'student'", [sbx, id])
   if (!u) throw notFound('找不到這個帳號')
   // 停用或變更權限時讓既有登入失效
   await exec(
@@ -79,7 +79,7 @@ adminRouter.patch('/accounts/:id', requireRole('admin'), async (req, res) => {
 adminRouter.post('/accounts/:id/reset-password', requireRole('admin'), async (req, res) => {
   const id = accountId(req.params.id)
   const sbx = req.sandbox!.id
-  const [u] = await q(pool, 'SELECT * FROM users WHERE sandbox_id = ? AND id = ?', [sbx, id])
+  const [u] = await q(pool, "SELECT * FROM users WHERE sandbox_id = ? AND id = ? AND role <> 'student'", [sbx, id])
   if (!u) throw notFound('找不到這個帳號')
   await exec(pool, 'UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = ?', [id])
   await audit(req, '安全', `寄送密碼重設連結給 ${u.username}`)

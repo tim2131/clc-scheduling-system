@@ -10,6 +10,7 @@ declare global {
         name: string
         role: Role
         teacherId: string | null
+        studentId?: string | null
         mustChangePassword: boolean
       }
     }

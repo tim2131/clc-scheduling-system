@@ -110,7 +110,7 @@ export const STUDENT_SORTS = {
 } as const
 export type StudentSort = keyof typeof STUDENT_SORTS
 
-export const ROLES = { admin: '管理者（排課老師）', teacher: '老師' } as const
+export const ROLES = { admin: '管理者（排課老師）', teacher: '老師', student: '學生' } as const
 export type Role = keyof typeof ROLES
 
 /** 密碼規則：至少 12 碼，需同時含英文字母、數字與符號（bcrypt 上限 72 bytes） */
@@ -129,4 +129,9 @@ export const DEMO_ACCOUNTS = [
   { username: 'lin.pj', password: 'Demo@Admin2026', label: '管理者（排課老師）', name: '林佩君' },
   { username: 'wang.dm', password: 'Demo@Teacher2026', label: '老師', name: '王大明' },
   { username: 'lee.ml', password: 'Welcome@2026!', label: '首次登入（需變更密碼）', name: '李美玲' },
+  { username: 'S1150201', password: 'Demo@Student2026', label: '學生', name: '王小明' },
 ] as const
+
+/** 學生調整時段申請的狀態 */
+export const REQUEST_STATUSES = ['待審核', '已同意', '未同意'] as const
+export type RequestStatus = (typeof REQUEST_STATUSES)[number]

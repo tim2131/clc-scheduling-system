@@ -21,6 +21,7 @@ const toMe = (u: Row): Me => ({
   name: u.name as string,
   role: u.role as Me['role'],
   teacherId: (u.teacher_id as string) ?? null,
+  studentId: (u.student_id as string) ?? null,
   mustChangePassword: !!u.must_change_pw,
 })
 
@@ -55,11 +56,12 @@ async function verifyPassword(sbx: string, username: string, password: string) {
   return u
 }
 
-const publicUser = ({ username, name, role, teacherId, mustChangePassword }: Me): Me => ({
+const publicUser = ({ username, name, role, teacherId, studentId, mustChangePassword }: Me): Me => ({
   username,
   name,
   role,
   teacherId,
+  studentId: studentId ?? null,
   mustChangePassword,
 })
 

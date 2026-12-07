@@ -1,5 +1,5 @@
 // 前後端共用的資料型別。欄位名稱沿用原型，方便對照移植。
-import type { CourseStatus, CourseType, Role, StudentType } from './constants'
+import type { CourseStatus, CourseType, RequestStatus, Role, StudentType } from './constants'
 
 export interface Course {
   id: string
@@ -122,6 +122,8 @@ export interface Me {
   name: string
   role: Role
   teacherId: string | null
+  /** 學生帳號對應的學號 */
+  studentId?: string | null
   mustChangePassword: boolean
 }
 
@@ -141,6 +143,8 @@ export interface Bootstrap {
   students: Student[]
   rooms: Room[]
   settings: Settings
+  /** 學生調整時段申請（只有管理者會拿到，老師是空陣列） */
+  requests: StudentRequest[]
   sandbox: { id: string; expiresAt: string }
 }
 
@@ -150,4 +154,53 @@ export interface Conflict {
   kind: '教室重複' | '教師重複' | '學生重複'
   /** 學生重複時的學號 */
   who?: string[]
+}
+
+/** 學生在學生端提出的「調整時段」申請 */
+export interface StudentRequest {
+  id: number
+  student: string
+  zh: string
+  en: string
+  /** 申請當下的偏好時段代碼 */
+  from: string
+  /** 想調整到的時段代碼 */
+  want: string
+  reason: string
+  status: RequestStatus
+  reply: string
+  createdAt: string
+  decidedAt: string | null
+  decidedBy: string
+}
+
+/** 學生端首頁資料（只有自己的資料，不含其他學生） */
+export interface StudentHome {
+  student: {
+    id: string
+    zh: string
+    en: string
+    nat: string
+    special: string
+    level: string
+    type: StudentType
+    code: string
+    forced: ForcedSlot | null
+  }
+  term: string
+  courses: {
+    id: string
+    /** 班別代碼，例如 A1-2 */
+    code: string
+    name: string
+    type: CourseType
+    level: string
+    day: number
+    start: number
+    dur: number
+    room: string
+    roomName: string
+    teacher: string
+  }[]
+  requests: StudentRequest[]
 }

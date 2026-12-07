@@ -21,6 +21,7 @@ export default function Dashboard() {
   const tot = d.students.length || 1
   const groups = new Set(cur.filter((c) => c.grp).map((c) => c.grp)).size
   const nextDone = d.settings.nextTermPublished
+  const reqs = d.requests.filter((r) => r.status === '待審核')
 
   return (
     <>
@@ -91,6 +92,24 @@ export default function Dashboard() {
               <Icon n="check" c="#28737d" />
               <div>
                 <b>所有老師都已填寫開課意願</b>
+              </div>
+            </div>
+          )}
+          {reqs.length > 0 && (
+            <div className="note amb" style={{ marginBottom: 12 }} id="dashReq">
+              <Icon n="swap" c="#a8650f" />
+              <div>
+                <b>{reqs.length} 筆學生調整時段申請待審核</b>
+                <br />
+                {reqs
+                  .slice(0, 3)
+                  .map((r) => `${r.zh}（${r.en}）→ ${r.want}`)
+                  .join('、')}
+                <div style={{ marginTop: 8 }}>
+                  <Link className="btn sm ol" to="/students/requests">
+                    前往審核
+                  </Link>
+                </div>
               </div>
             </div>
           )}

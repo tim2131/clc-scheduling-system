@@ -1,3 +1,4 @@
+import { RequestsView } from './RequestsView'
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
@@ -339,12 +340,14 @@ export default function StudentsPage() {
   const nav = useNavigate()
   const { tab } = useParams()
   const isCompare = tab === 'compare'
+  const isReq = tab === 'requests'
   const empty = { sug: '', fin: '', judge: '全部狀態', nat: '全部', cls: '' }
   const [draft, setDraft] = useState(empty)
   const [f, setF] = useState(empty)
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const isAdmin = d.me.role === 'admin'
+  const pendingReq = d.requests.filter((r) => r.status === '待審核').length
 
   const clsOf = (s: Student) => d.studentCourses(s.id).map((c) => c.code)
   const list = useMemo(
@@ -371,7 +374,12 @@ export default function StudentsPage() {
 
   const tabs = (
     <div className="tabs" role="tablist">
-      <button role="tab" aria-selected={!isCompare} className={!isCompare ? 'on' : ''} onClick={() => nav('/students')}>
+      <button
+        role="tab"
+        aria-selected={!isCompare && !isReq}
+        className={!isCompare && !isReq ? 'on' : ''}
+        onClick={() => nav('/students')}
+      >
         學生名單／智慧分班
       </button>
       <button
@@ -382,8 +390,27 @@ export default function StudentsPage() {
       >
         新舊生時段意願比對
       </button>
+      {isAdmin && (
+        <button
+          role="tab"
+          id="tabReq"
+          aria-selected={isReq}
+          className={isReq ? 'on' : ''}
+          onClick={() => nav('/students/requests')}
+        >
+          學生調整申請
+          {pendingReq > 0 && <span className="tab-badge">{pendingReq}</span>}
+        </button>
+      )}
     </div>
   )
+  if (isReq && isAdmin)
+    return (
+      <div className="panel">
+        {tabs}
+        <RequestsView />
+      </div>
+    )
   if (isCompare)
     return (
       <div className="panel">

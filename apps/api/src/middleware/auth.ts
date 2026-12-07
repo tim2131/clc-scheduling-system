@@ -50,6 +50,7 @@ export async function loadUser(req: Request, res: Response, next: NextFunction) 
     name: u.name as string,
     role: u.role as Role,
     teacherId: (u.teacher_id as string) ?? null,
+    studentId: (u.student_id as string) ?? null,
     mustChangePassword: !!u.must_change_pw,
   }
   // 滑動期限：超過 5 分鐘就換發，讓持續使用的人不會被登出

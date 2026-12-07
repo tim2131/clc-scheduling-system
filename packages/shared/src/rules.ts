@@ -219,3 +219,35 @@ export function planNextTerm(courses: Course[], students: Student[], term: strin
 /** 學生編班狀態 */
 export const placement = (s: Pick<Student, 'id' | 'type'>, courses: Course[], term: string) =>
   courses.some((c) => c.term === term && c.students.includes(s.id)) ? '已編班' : s.type === 'new' ? '待分級' : '未編班'
+
+/** 時段代碼（例如 231）→ 第幾節、哪幾天：第 2 碼是節次（對應 SLOTS），第 3 碼 1＝一三五、2＝二四 */
+export function slotCodeInfo(code: string) {
+  const slot = Number(code[1])
+  const days = code[2] === '2' ? [2, 4] : [1, 3, 5]
+  return { slot, days }
+}
+
+/**
+ * 學生申請調整時段時，找可以直接轉入的班：本學期、同級數、非選修、已發布、在申請的時段、還有名額。
+ * 有好幾班時選人數最少的；找不到回傳 null（同意後只標記必排，排課時再安排）。
+ */
+export function findTransferCourse(
+  courses: Course[],
+  student: { id: string; level: string },
+  wantCode: string,
+  term: string,
+) {
+  const { slot, days } = slotCodeInfo(wantCode)
+  const ok = courses.filter(
+    (c) =>
+      c.term === term &&
+      c.status === '正常' &&
+      c.type !== '選修' &&
+      c.level === student.level &&
+      c.slot === slot &&
+      days.includes(c.day) &&
+      !c.students.includes(student.id) &&
+      c.students.length < c.cap,
+  )
+  return ok.sort((a, b) => a.students.length - b.students.length || (a.id < b.id ? -1 : 1))[0] ?? null
+}

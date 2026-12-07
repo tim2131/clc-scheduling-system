@@ -23,6 +23,7 @@ const Reports = lazy(() => import('./pages/reports/ReportsPage'))
 const Settings = lazy(() => import('./pages/settings/SettingsPage'))
 const Mine = lazy(() => import('./pages/teacher/MinePage'))
 const MyWish = lazy(() => import('./pages/teacher/MyWishPage'))
+const StudentApp = lazy(() => import('./pages/student/StudentApp'))
 
 const ADMIN_ONLY = [
   'dashboard',
@@ -54,7 +55,7 @@ export function App() {
   useTranslateDom()
   const session = useSession()
   const user = session.data?.user ?? null
-  const ready = !!user && !user.mustChangePassword
+  const ready = !!user && !user.mustChangePassword && user.role !== 'student'
   const boot = useBootstrap(ready)
   const loc = useLocation()
 
@@ -96,6 +97,17 @@ export function App() {
       </>
     )
   }
+
+  // 學生帳號：獨立的學生端（只拿自己的資料，不載入整個沙盒）
+  if (user.role === 'student')
+    return (
+      <Shell>
+        <Suspense fallback={<Loading />}>
+          <StudentApp me={user} />
+        </Suspense>
+        <UiHost />
+      </Shell>
+    )
 
   const isTeacher = user.role === 'teacher'
   const home = isTeacher ? '/mine' : '/dashboard'

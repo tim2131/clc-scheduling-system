@@ -14,11 +14,12 @@ export const BCRYPT_COST = config.isTest ? 4 : 12
 let demoHashes: Promise<Record<string, string>> | null = null
 function getDemoHashes() {
   demoHashes ??= (async () => {
-    const [admin, teacher, first] = DEMO_ACCOUNTS
+    const [admin, teacher, first, student] = DEMO_ACCOUNTS
     return {
       admin: await bcrypt.hash(admin.password, BCRYPT_COST),
       teacher: await bcrypt.hash(teacher.password, BCRYPT_COST),
       firstLogin: await bcrypt.hash(first.password, BCRYPT_COST),
+      student: await bcrypt.hash(student.password, BCRYPT_COST),
     }
   })()
   return demoHashes
@@ -198,6 +199,23 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
       a.lastLoginAt,
     ]),
   )
+  // 學生帳號：帳號＝學號（示範環境每位學生共用同一組示範密碼）
+  await bulk(
+    conn,
+    'users',
+    ['sandbox_id', 'username', 'name', 'role', 'student_id', 'password_hash', 'must_change_pw', 'status'],
+    seed.students.filter((s) => s.active).map((s) => [sbx, s.id, s.zh, 'student', s.id, hashes.student, 0, '啟用']),
+  )
+  // 一筆待審核的調整申請，讓管理者一進來就看得到這個流程
+  const req = seed.students.find((s) => s.id === 'S1150204')
+  if (req) {
+    await bulk(
+      conn,
+      'student_requests',
+      ['sandbox_id', 'student_id', 'from_code', 'want_code', 'reason', 'status', 'created_at'],
+      [[sbx, req.id, req.code, '111', '下午要到餐廳打工，希望改到上午 08–10 的班。', '待審核', '2026-11-26 19:42:00']],
+    )
+  }
   await bulk(
     conn,
     'logs',
@@ -238,7 +256,17 @@ export async function createSandbox(ip: string) {
   return { id, lastSeenAt: now }
 }
 
-const CHILD_TABLES = ['course_students', 'courses', 'students', 'teachers', 'rooms', 'users', 'logs', 'settings']
+const CHILD_TABLES = [
+  'student_requests',
+  'course_students',
+  'courses',
+  'students',
+  'teachers',
+  'rooms',
+  'users',
+  'logs',
+  'settings',
+]
 
 /** 把沙盒還原成示範資料 */
 export async function resetSandbox(sbx: string) {

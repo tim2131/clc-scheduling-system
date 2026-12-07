@@ -167,6 +167,7 @@ function NavPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const cur = NAVMAP[seg] ?? seg
   const noReply = d.teachers.filter((x) => x.active && !x.wishes)
   const cf = d.conflicts
+  const reqs = d.requests.filter((r) => r.status === '待審核')
 
   const logout = async () => {
     onClose()
@@ -186,6 +187,22 @@ function NavPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
       setUser(r.user)
       nav(T_ ? '/dashboard' : '/mine')
       toast(T_ ? `已切換回管理者：${acc.name} 老師` : `已切換為老師視角：${acc.name} 老師`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '切換失敗')
+      setUser(null)
+    }
+  }
+  // 作品集示範：切換成學生帳號，看學生端
+  const switchStudent = async () => {
+    onClose()
+    const acc = session.data?.demoAccounts[3]
+    if (!acc) return
+    try {
+      await api.post('/auth/logout')
+      const r = await api.post<{ user: typeof me }>('/auth/login', { username: acc.username, password: acc.password })
+      setUser(r.user)
+      nav('/my')
+      toast(`已切換為學生視角：${acc.name} 同學`)
     } catch (e) {
       toast(e instanceof Error ? e.message : '切換失敗')
       setUser(null)
@@ -246,8 +263,14 @@ function NavPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
             <summary>
               <Icon n="bell" />
               {t('notif')}
-              <span className="cnt">{(noReply.length ? 1 : 0) + (cf.length ? 1 : 0) + 1}</span>
+              <span className="cnt">{(noReply.length ? 1 : 0) + (cf.length ? 1 : 0) + (reqs.length ? 1 : 0) + 1}</span>
             </summary>
+            {reqs.length > 0 && (
+              <div className="nt">
+                <b>{reqs.length} 筆學生調整時段申請待審核</b>
+                <small>{reqs.map((r) => r.zh).join('、')}</small>
+              </div>
+            )}
             {noReply.length > 0 && (
               <div className="nt">
                 <b>{noReply.length} 位老師開課意願無回應</b>
@@ -306,6 +329,16 @@ function NavPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
           >
             <Icon n="swap" />
             {T_ ? '切換回管理者（林佩君）' : '切換為老師視角（王大明）'}
+          </a>
+          <a
+            href="#"
+            onClick={(e) => {
+              e.preventDefault()
+              switchStudent()
+            }}
+          >
+            <Icon n="grad" />
+            切換為學生視角（王小明）
           </a>
           <a
             href="#"

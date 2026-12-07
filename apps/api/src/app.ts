@@ -12,6 +12,7 @@ import { logger } from './lib/logger'
 import { loadUser, requireAuth } from './middleware/auth'
 import { csrfProtection } from './middleware/csrf'
 import { errorHandler, notFoundHandler } from './middleware/error'
+import { forbidden } from './lib/errors'
 import { apiLimiter } from './middleware/rateLimit'
 import { loadSandbox, requireSandbox } from './middleware/sandbox'
 import { adminRouter } from './routes/admin'
@@ -20,6 +21,8 @@ import { bootstrapRouter } from './routes/bootstrap'
 import { coursesRouter } from './routes/courses'
 import { nextTermRouter } from './routes/nextterm'
 import { roomsRouter } from './routes/rooms'
+import { requestsRouter } from './routes/requests'
+import { studentRouter } from './routes/student'
 import { studentsRouter } from './routes/students'
 import { teachersRouter } from './routes/teachers'
 
@@ -88,6 +91,12 @@ export function createApp() {
 
   const authed = Router()
   authed.use(requireSandbox, requireAuth)
+  // 學生帳號只能用 /my（自己的課表與申請）；其餘 API 一律擋下
+  authed.use('/my', studentRouter)
+  authed.use((req, _res, next) => {
+    if (req.user?.role === 'student') throw forbidden()
+    next()
+  })
   authed.use(bootstrapRouter)
   authed.use(teachersRouter)
   authed.use(adminRouter)
@@ -95,6 +104,7 @@ export function createApp() {
   authed.use('/students', studentsRouter)
   authed.use('/rooms', roomsRouter)
   authed.use('/nextterm', nextTermRouter)
+  authed.use('/requests', requestsRouter)
   api.use(authed)
 
   app.use('/api', api, notFoundHandler)

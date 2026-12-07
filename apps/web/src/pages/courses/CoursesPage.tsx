@@ -53,7 +53,7 @@ export function FilterPanel({
 }
 
 function NotifyForm({ ids }: { ids: string[] }) {
-  const [msg, setMsg] = useState('本課程上課教室／時段已更新，請至系統查看最新課表。')
+  const [msg, setMsg] = useState('本課程上課教室／時段已更新，請登入排課系統查看最新課表（學生帳號為學號）。')
   return (
     <>
       <div className="mb">

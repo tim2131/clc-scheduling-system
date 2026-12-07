@@ -184,3 +184,14 @@ export type StudentPatch = z.infer<typeof studentPatchSchema>
 export type RoomInput = z.infer<typeof roomSchema>
 export type RoomPatch = z.infer<typeof roomPatchSchema>
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>
+
+// ── 學生端：調整時段申請 ──
+export const studentRequestSchema = z.object({
+  want: z.enum(Object.keys(SLOT_CODES) as [string, ...string[]], { message: '請選擇想調整的時段' }),
+  reason: z.string().trim().min(4, '請簡單說明原因（至少 4 個字）').max(200, '原因最多 200 字'),
+})
+
+export const requestDecideSchema = z.object({
+  approve: z.boolean(),
+  reply: text(200),
+})

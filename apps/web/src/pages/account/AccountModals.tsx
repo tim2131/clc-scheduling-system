@@ -16,14 +16,19 @@ function ProfileForm({ me }: { me: Me }) {
           <div className="pc">
             <Icon n="avatar" c="#2f3e46" />
             <p>姓名：{me.name}</p>
-            <p>角色：{me.role === 'admin' ? '管理者' : '老師'}</p>
+            <p>角色：{me.role === 'admin' ? '管理者' : me.role === 'student' ? '學生' : '老師'}</p>
             <p>帳號：{me.username}</p>
           </div>
           <div>
             <div className="grid2">
               <div className="fld">
                 <label htmlFor="pfName">顯示名稱</label>
-                <input className="in" id="pfName" value={me.name + ' 老師'} readOnly />
+                <input
+                  className="in"
+                  id="pfName"
+                  value={me.role === 'student' ? me.name : me.name + ' 老師'}
+                  readOnly
+                />
               </div>
               <div className="fld">
                 <label htmlFor="pfLang">介面語言</label>
@@ -35,7 +40,10 @@ function ProfileForm({ me }: { me: Me }) {
             </div>
             <div className="note blue" style={{ marginTop: 16 }}>
               <Icon n="info" />
-              依個資規範，本系統不儲存教師 Email 與電話。權限：{ROLES[me.role]}
+              {me.role === 'student'
+                ? '依個資規範，本系統不儲存學生的護照、居留證與聯絡方式。'
+                : '依個資規範，本系統不儲存教師 Email 與電話。'}
+              權限：{ROLES[me.role]}
             </div>
           </div>
         </div>

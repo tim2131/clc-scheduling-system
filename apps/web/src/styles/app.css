@@ -6105,3 +6105,190 @@ html.dz .np-sec {
   margin-top: 4px;
   padding-top: 4px;
 }
+
+/* ---------- 學生端與學生調整申請 ---------- */
+.note.ok {
+  background: var(--teal-t);
+  border-color: #bcd9d6;
+  color: var(--teal2);
+}
+.note.amb {
+  background: var(--ochre-t);
+  border-color: #e6cf9f;
+  color: #6b4a08;
+}
+.tab-badge {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--or);
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.login-tabs {
+  margin-bottom: 14px;
+}
+.login-tabs button {
+  flex: 1;
+  padding: 10px 6px;
+}
+.stu-tt {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: separate;
+  border-spacing: 4px;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.stu-tt thead th {
+  background: var(--th);
+  border-radius: 6px;
+  padding: 8px 4px;
+  font-weight: 700;
+}
+.stu-tt tbody th {
+  width: 64px;
+  color: var(--mut);
+  font-weight: 500;
+  font-family: Roboto, Inter, sans-serif;
+  vertical-align: top;
+  padding-top: 6px;
+}
+.stu-tt td {
+  height: 40px;
+  border-radius: 6px;
+  background: #f7f9fa;
+}
+.stu-tt tr.lunch td {
+  background: repeating-linear-gradient(45deg, #f1f3f5 0 6px, #f7f9fa 6px 12px);
+}
+.stu-tt td.has {
+  background: var(--teal-t);
+  border-left: 4px solid var(--teal);
+  padding: 6px 8px;
+  vertical-align: top;
+}
+.stu-tt td.has.el {
+  background: #eceef1;
+  border-left-color: var(--slate);
+}
+.stu-tt td.has b,
+.stu-tt td.has span,
+.stu-tt td.has small {
+  display: block;
+}
+.stu-tt td.has span {
+  color: var(--teal2);
+  font-weight: 700;
+  font-size: 12px;
+}
+.stu-tt td.has small {
+  color: var(--slate);
+}
+.stu-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.stu-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #fff;
+}
+.stu-card p {
+  margin: 8px 0 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.stu-card p .i,
+.stu-card p svg {
+  width: 15px;
+  height: 15px;
+}
+.stu-pref {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.stu-pref > div {
+  background: var(--slate-t);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stu-form {
+  display: grid;
+  gap: 14px;
+  max-width: 640px;
+}
+.stu-form .fld {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stu-req {
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--ochre);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: #fff;
+}
+.stu-req.ok {
+  border-left-color: var(--teal);
+}
+.stu-req.no {
+  border-left-color: var(--red);
+}
+.stu-reply {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--teal-t);
+  border-radius: 8px;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .stu-pref {
+    grid-template-columns: 1fr;
+  }
+  .stu-main .kpi {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .stu-main .kpi > div {
+    padding: 12px 14px;
+  }
+  .stu-main .kpi b {
+    font-size: 22px;
+  }
+  /* 手機改看下方的課程卡片，不用左右滑課表 */
+  .stu-week {
+    display: none;
+  }
+}
+
+/* 登入頁示範帳號：帳號密碼較長時換行，不重疊 */
+.demoacc .btn.sm,
+html.dz .demoacc .btn.sm {
+  height: auto !important;
+  min-height: 38px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  line-height: 1.4;
+  white-space: normal;
+  text-align: left;
+}

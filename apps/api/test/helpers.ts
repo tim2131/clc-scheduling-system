@@ -22,7 +22,7 @@ export async function visitor() {
     patch: (url: string, body?: object) => send('patch', url, body),
     put: (url: string, body?: object) => send('put', url, body),
     del: (url: string, body?: object) => send('delete', url, body),
-    login(i: 0 | 1 | 2 = 0) {
+    login(i: 0 | 1 | 2 | 3 = 0) {
       const a = DEMO_ACCOUNTS[i]
       return send('post', '/api/auth/login', { username: a.username, password: a.password })
     },

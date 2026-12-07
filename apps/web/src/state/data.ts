@@ -12,6 +12,7 @@ import {
   type Room,
   type Settings,
   type Student,
+  type StudentRequest,
   type Teacher,
 } from '@sched/shared'
 import { api } from '../lib/api'
@@ -81,6 +82,7 @@ export function usePatch() {
         (d) => d && { ...d, rooms: d.rooms.map((x) => (x.id === r.id ? r : x)) },
       ),
     settings: (settings: Settings) => qc.setQueryData<Bootstrap>(['bootstrap'], (d) => d && { ...d, settings }),
+    requests: (requests: StudentRequest[]) => qc.setQueryData<Bootstrap>(['bootstrap'], (d) => d && { ...d, requests }),
     reload: () => qc.invalidateQueries({ queryKey: ['bootstrap'] }),
   }
 }
