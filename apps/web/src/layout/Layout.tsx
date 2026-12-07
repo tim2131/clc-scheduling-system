@@ -263,7 +263,7 @@ function NavPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
             <summary>
               <Icon n="bell" />
               {t('notif')}
-              <span className="cnt">{(noReply.length ? 1 : 0) + (cf.length ? 1 : 0) + (reqs.length ? 1 : 0) + 1}</span>
+              <span className="cnt">{(noReply.length ? 1 : 0) + (cf.length ? 1 : 0) + (reqs.length ? 1 : 0)}</span>
             </summary>
             {reqs.length > 0 && (
               <div className="nt">
@@ -288,10 +288,6 @@ function NavPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
                 </small>
               </div>
             )}
-            <div className="nt">
-              <b>每日增量備份完成</b>
-              <small>今日 02:00</small>
-            </div>
           </details>
         )}
         <div className="np-links np-sm">

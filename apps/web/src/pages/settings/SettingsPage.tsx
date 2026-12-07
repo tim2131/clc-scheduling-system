@@ -594,11 +594,7 @@ function LogTab() {
 }
 
 function BackupTab() {
-  const today = new Date()
-  const ymd = (d: Date) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  const sunday = new Date(today)
-  sunday.setDate(today.getDate() - today.getDay())
+  // 只顯示排程設定，不顯示假的「最近一次備份成功」：示範環境沒有實際執行備份
   return (
     <div className="grid2">
       <div className="box">
@@ -606,7 +602,7 @@ function BackupTab() {
           <Icon n="db" c="#28737d" /> 每日增量備份
         </h3>
         <p>
-          每日 02:00・最近一次：{ymd(today)} 02:00 <span className="pill p-ok">成功</span>
+          排程：每日 02:00 <span className="pill">正式環境啟用</span>
         </p>
       </div>
       <div className="box">
@@ -614,11 +610,12 @@ function BackupTab() {
           <Icon n="db" c="#28737d" /> 每週全備份
         </h3>
         <p>
-          每週日 02:00・最近一次：{ymd(sunday)} 02:00 <span className="pill p-ok">成功</span>
+          排程：每週日 02:00 <span className="pill">正式環境啟用</span>
         </p>
       </div>
       <p className="small muted" style={{ gridColumn: '1/-1' }}>
-        正式部署時，備份由資料庫主機排程執行（例如 mysqldump／雲端資料庫自動備份）；示範環境顯示的是排程設定。
+        正式部署時，備份由資料庫主機排程執行（例如
+        mysqldump／雲端資料庫自動備份）。示範環境不執行備份：每位訪客的資料是獨立沙盒，閒置 24 小時後自動清除。
       </p>
     </div>
   )
