@@ -66,7 +66,7 @@ function NotifyForm({ ids }: { ids: string[] }) {
           id="ntGo"
           onClick={async () => {
             if (!msg.trim()) return toast('請輸入通知內容')
-            if (await run(api.post('/courses/batch', { action: 'notify', ids }))) {
+            if (await run(api.post('/courses/batch', { action: 'notify', ids, msg: msg.trim() }))) {
               closeModal()
               toast(`已發送通知（${ids.length} 門課程）`)
             }

@@ -216,6 +216,34 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
       [[sbx, req.id, req.code, '111', '下午要到餐廳打工，希望改到上午 08–10 的班。', '待審核', '2026-11-26 19:42:00']],
     )
   }
+  // 示範通知：分班結果公布（學生）、本季課表發布（老師）
+  await bulk(
+    conn,
+    'notices',
+    ['sandbox_id', 'target_type', 'target_id', 'kind', 'title', 'body', 'sender', 'created_at'],
+    [
+      [
+        sbx,
+        'student',
+        'S1150201',
+        '分班',
+        '本季分班結果已公布',
+        '你被編入 A1-1 綜合聽讀（週一 08:00–10:00，26311 教室，王大明老師）。課表可在「我的課表與分班」查看；時段不方便可以提出調整申請。',
+        '林佩君',
+        '2026-11-20 10:00:00',
+      ],
+      [
+        sbx,
+        'teacher',
+        'T001',
+        '課表',
+        '115學年度第一學期課表已發布',
+        '你本季的授課班級與時段已排定，請到「我的課表」確認；如需調整請聯絡排課老師。',
+        '林佩君',
+        '2026-11-20 10:00:00',
+      ],
+    ],
+  )
   await bulk(
     conn,
     'logs',
@@ -257,6 +285,7 @@ export async function createSandbox(ip: string) {
 }
 
 const CHILD_TABLES = [
+  'notices',
   'student_requests',
   'course_students',
   'courses',

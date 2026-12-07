@@ -14,6 +14,7 @@ import { localNow } from '../lib/time'
 import { forbidden, notFound } from '../lib/errors'
 import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
+import { notify } from '../services/notices'
 import { loadStudents, nextId, toStudent } from '../services/repo'
 
 const COLS: Record<string, [string, boolean]> = {
@@ -96,6 +97,7 @@ studentsRouter.patch('/:id', async (req, res) => {
     throw forbidden('老師只能修改判定級數、備註與偏好時段')
   const sbx = req.sandbox!.id
   const keys = Object.keys(v).filter((k) => k in COLS)
+  const [before] = await q(pool, 'SELECT level FROM students WHERE sandbox_id = ? AND id = ?', [sbx, id])
   if (keys.length) {
     const vals = keys.map((k) => {
       const x = (v as Record<string, unknown>)[k]
@@ -119,12 +121,29 @@ studentsRouter.patch('/:id', async (req, res) => {
           ? '同步判定結果'
           : '修改學生資料'
   await audit(req, '修改', `${what}：${s.zh}`)
+  // 級數改了就通知學生（學生端的「分班級數」也會跟著更新）
+  if (v.level && before && before.level !== v.level)
+    await notify(pool, sbx, 'student', [id], {
+      kind: '分級',
+      title: `分班級數更新：${v.level} 級`,
+      body: `${req.user!.name} 老師完成級數判定，你的級數由 ${before.level} 調整為 ${v.level} 級，班級會依新的級數安排。`,
+      sender: req.user!.name,
+    })
   res.json({ student: s })
 })
 
 studentsRouter.post('/batch-level', async (req, res) => {
   const { ids, level } = body(req, studentBatchLevelSchema)
   const sbx = req.sandbox!.id
+  const changed = (
+    await q(pool, 'SELECT id FROM students WHERE sandbox_id = ? AND id IN (?) AND level <> ?', [sbx, ids, level])
+  ).map((x) => x.id as string)
+  await notify(pool, sbx, 'student', changed, {
+    kind: '分級',
+    title: `分班級數更新：${level} 級`,
+    body: `${req.user!.name} 老師完成級數判定，你的級數調整為 ${level} 級，班級會依新的級數安排。`,
+    sender: req.user!.name,
+  })
   const r = await exec(pool, "UPDATE students SET level = ?, judge = '判定完成' WHERE sandbox_id = ? AND id IN (?)", [
     level,
     sbx,

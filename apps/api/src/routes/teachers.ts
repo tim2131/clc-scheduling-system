@@ -1,10 +1,11 @@
 import { Router } from 'express'
-import { teacherPatchSchema, teacherSchema, wishSchema } from '@sched/shared'
+import { teacherPatchSchema, teacherRemindSchema, teacherSchema, wishSchema } from '@sched/shared'
 import { exec, pool, q, tx } from '../db/pool'
 import { audit } from '../lib/audit'
 import { forbidden, notFound } from '../lib/errors'
 import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
+import { notify } from '../services/notices'
 import { loadTeachers, nextId, toTeacher } from '../services/repo'
 
 const COLS: Record<string, [string, boolean]> = {
@@ -45,6 +46,33 @@ teachersRouter.put('/me/wishes', requireRole('teacher', 'admin'), async (req, re
   await update(req.sandbox!.id, tid, v)
   await audit(req, '更新', '個人開課志願與偏好時段')
   res.json({ teacher: await one(req.sandbox!.id, tid) })
+})
+
+/** 一鍵提醒填寫開課志願：老師在老師端的通知看得到 */
+teachersRouter.post('/teachers/remind', requireRole('admin'), async (req, res) => {
+  const { ids } = body(req, teacherRemindSchema)
+  const sbx = req.sandbox!.id
+  const list = (await q(pool, 'SELECT id, name FROM teachers WHERE sandbox_id = ? AND id IN (?) AND active = 1', [
+    sbx,
+    ids,
+  ])) as {
+    id: string
+    name: string
+  }[]
+  await notify(
+    pool,
+    sbx,
+    'teacher',
+    list.map((t) => t.id),
+    {
+      kind: '提醒',
+      title: '請填寫下一季開課志願與偏好時段',
+      body: '排課作業即將開始，請到「開課志願與偏好時段」填寫第一到第三志願與可授課時段，排課時會依志願安排。',
+      sender: req.user!.name,
+    },
+  )
+  await audit(req, '通知', `提醒 ${list.length} 位老師填寫開課志願：${list.map((t) => t.name).join('、')}`)
+  res.json({ count: list.length })
 })
 
 teachersRouter.post('/teachers', requireRole('admin'), async (req, res) => {

@@ -8,6 +8,7 @@ import { localNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body } from '../middleware/validate'
 import { loadCourses, loadRooms, loadTeachers, toStudent } from '../services/repo'
+import { loadNotices, markRead } from '../services/notices'
 import { loadStudentRequests } from '../services/requests'
 
 export const studentRouter = Router()
@@ -23,11 +24,12 @@ async function home(sbx: string, id: string): Promise<StudentHome> {
   const [row] = await q(pool, 'SELECT * FROM students WHERE sandbox_id = ? AND id = ?', [sbx, id])
   if (!row) throw notFound('找不到你的學生資料，請聯絡華語中心')
   const s = toStudent(row)
-  const [courses, teachers, rooms, requests] = await Promise.all([
+  const [courses, teachers, rooms, requests, notices] = await Promise.all([
     loadCourses(pool, sbx),
     loadTeachers(pool, sbx),
     loadRooms(pool, sbx),
     loadStudentRequests(pool, sbx, id),
+    loadNotices(pool, sbx, 'student', id),
   ])
   const tName = new Map(teachers.map((t) => [t.id, t.name]))
   const rName = new Map(rooms.map((r) => [r.id, r.name]))
@@ -62,11 +64,20 @@ async function home(sbx: string, id: string): Promise<StudentHome> {
         teacher: tName.get(c.teacher) ?? '',
       })),
     requests,
+    notices,
   }
 }
 
 studentRouter.get('/', async (req, res) => {
   res.json(await home(req.sandbox!.id, myId(req)))
+})
+
+/** 打開學生端後把通知標為已讀 */
+studentRouter.post('/notices/read', async (req, res) => {
+  const sbx = req.sandbox!.id
+  const id = myId(req)
+  await markRead(pool, sbx, 'student', id)
+  res.json(await home(sbx, id))
 })
 
 studentRouter.post('/requests', async (req, res) => {

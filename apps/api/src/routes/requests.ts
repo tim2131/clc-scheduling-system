@@ -8,6 +8,7 @@ import { localNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body } from '../middleware/validate'
 import { loadCourses, loadStudents } from '../services/repo'
+import { notify } from '../services/notices'
 import { loadRequests } from '../services/requests'
 
 export const requestsRouter = Router()
@@ -71,6 +72,12 @@ requestsRouter.post('/:rid/decide', async (req, res) => {
       req.user!.name.slice(0, 16),
       rid,
     ])
+    await notify(conn, sbx, 'student', [r.student_id as string], {
+      kind: '申請',
+      title: `調整時段申請${v.approve ? '已同意' : '未同意'}：${label}`,
+      body: reply,
+      sender: req.user!.name,
+    })
     await audit(
       req,
       '審核',

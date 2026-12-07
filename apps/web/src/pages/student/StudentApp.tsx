@@ -1,5 +1,5 @@
 // 學生端：登入後只看得到自己的課表與分班結果，可以提出／撤回調整時段申請
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -19,6 +19,7 @@ import { Footer } from '../../layout/Footer'
 import { useSession, useSetUser } from '../../state/session'
 import { run } from '../../state/data'
 import { Icon } from '../../ui/Icon'
+import { NoticeList } from '../../ui/NoticeList'
 import { closeModal, confirmBox, toast } from '../../ui/store'
 import { openPasswordModal, openProfileModal } from '../account/AccountModals'
 import { Options } from '../common'
@@ -118,7 +119,12 @@ function RequestItem({ r, onCancel }: { r: StudentRequest; onCancel?: () => void
 }
 
 function HomePage({ h }: { h: StudentHome }) {
+  const qc = useQueryClient()
   const s = h.student
+  const seen = useCallback(async () => {
+    const d = await api.post<StudentHome>('/my/notices/read').catch(() => null)
+    if (d) qc.setQueryData(KEY, d)
+  }, [qc])
   const hours = h.courses.reduce((n, c) => n + c.dur, 0)
   const last = h.requests[0]
   return (
@@ -183,6 +189,7 @@ function HomePage({ h }: { h: StudentHome }) {
           </div>
         </div>
       )}
+      <NoticeList list={h.notices} onSeen={seen} />
       <div className="panel">
         <h2>
           [本季課表] <span className="sub">每週固定上課時間</span>

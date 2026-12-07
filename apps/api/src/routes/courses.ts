@@ -11,6 +11,7 @@ import {
 } from '@sched/shared'
 import { exec, pool, q, tx, type Db } from '../db/pool'
 import { audit } from '../lib/audit'
+import { notify } from '../services/notices'
 import { notFound } from '../lib/errors'
 import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
@@ -169,7 +170,20 @@ coursesRouter.post('/batch', async (req, res) => {
       await exec(conn, 'UPDATE courses SET room_id = ? WHERE sandbox_id = ? AND id IN (?)', [v.room, sbx, v.ids])
       await audit(req, '修改', `批次更換教室 → ${v.room}（${v.ids.length} 門）`, conn)
     } else {
-      await audit(req, '通知', `發送課程異動通知（${v.ids.length} 門課程）`, conn)
+      // 通知這些課程的學生與授課老師（各自在學生端、老師端看得到）
+      const msg = v.msg?.trim() || '本課程上課教室／時段已更新，請登入排課系統查看最新課表。'
+      const list = (await loadCourses(conn, sbx)).filter((c) => v.ids.includes(c.id))
+      for (const c of list) {
+        const title = `課程異動通知：${c.code} ${c.name}`
+        await notify(conn, sbx, 'student', c.students, { kind: '課程', title, body: msg, sender: req.user!.name })
+        await notify(conn, sbx, 'teacher', [c.teacher], { kind: '課程', title, body: msg, sender: req.user!.name })
+      }
+      await audit(
+        req,
+        '通知',
+        `發送課程異動通知（${v.ids.length} 門課程，學生與老師共 ${list.reduce((n, c) => n + c.students.length + 1, 0)} 位）`,
+        conn,
+      )
     }
   })
   res.json(await result(sbx, v.action === 'room' ? v.ids : []))

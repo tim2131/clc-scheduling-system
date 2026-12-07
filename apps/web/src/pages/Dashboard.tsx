@@ -73,10 +73,10 @@ export default function Dashboard() {
                     className="btn sm pri"
                     id="remind"
                     onClick={async () => {
-                      await api
-                        .post('/courses/batch', { action: 'notify', ids: cur.slice(0, 1).map((c) => c.id) })
+                      const r = await api
+                        .post<{ count: number }>('/teachers/remind', { ids: nr.map((x) => x.id) })
                         .catch(() => null)
-                      toast(`已發送開課意願填寫提醒給 ${nr.length} 位老師`)
+                      toast(r ? `已提醒 ${r.count} 位老師填寫開課志願（老師端會收到通知）` : '提醒失敗，請稍後再試')
                     }}
                   >
                     <Icon n="bell" /> 一鍵提醒填寫

@@ -123,3 +123,53 @@ describe('調整申請審核', () => {
     expect(r.body.requests.find((x: StudentRequest) => x.id === rq.id).reply).toContain('額滿')
   })
 })
+
+describe('跨身分通知', () => {
+  it('管理者發課程異動通知 → 學生與授課老師都收到', async () => {
+    const v = await as(0)
+    await v
+      .post('/api/courses/batch', { action: 'notify', ids: ['C001'], msg: '下週一改到 26309 教室上課' })
+      .expect(200)
+    await v.post('/api/auth/logout').expect(200)
+    await v.login(3).expect(200)
+    const home = (await v.get('/api/my').expect(200)).body as StudentHome
+    expect(home.notices[0]).toMatchObject({ kind: '課程', body: '下週一改到 26309 教室上課', read: false })
+    expect(home.notices[0]!.title).toContain('A1-1')
+    const after = (await v.post('/api/my/notices/read').expect(200)).body as StudentHome
+    expect(after.notices.every((n) => n.read)).toBe(true)
+    await v.post('/api/auth/logout').expect(200)
+    await v.login(1).expect(200)
+    const b = (await v.get('/api/bootstrap').expect(200)).body
+    expect(b.notices[0].body).toBe('下週一改到 26309 教室上課')
+  })
+
+  it('老師判定級數 → 學生收到通知、級數同步', async () => {
+    const v = await as(1)
+    await v.patch('/api/students/S1150201', { level: 'B', judge: '判定完成' }).expect(200)
+    await v.post('/api/auth/logout').expect(200)
+    await v.login(3).expect(200)
+    const home = (await v.get('/api/my').expect(200)).body as StudentHome
+    expect(home.student.level).toBe('B')
+    expect(home.notices[0]).toMatchObject({ kind: '分級', title: '分班級數更新：B 級', sender: '王大明' })
+  })
+
+  it('管理者提醒填志願 → 老師收到；審核申請 → 學生收到', async () => {
+    const v = await as(0)
+    await v.post('/api/teachers/remind', { ids: ['T001'] }).expect(200)
+    await v.post('/api/auth/logout').expect(200)
+    await v.login(1).expect(200)
+    const b = (await v.get('/api/bootstrap').expect(200)).body
+    expect(b.notices[0].title).toContain('開課志願')
+    await v.post('/api/auth/logout').expect(200)
+    await v.login(3).expect(200)
+    const c = (await v.post('/api/my/requests', { want: '122', reason: '想換到上午十點的班' }).expect(201))
+      .body as StudentHome
+    await v.post('/api/auth/logout').expect(200)
+    await v.login(0).expect(200)
+    await v.post(`/api/requests/${c.requests[0]!.id}/decide`, { approve: false, reply: '十點班已額滿' }).expect(200)
+    await v.post('/api/auth/logout').expect(200)
+    await v.login(3).expect(200)
+    const home = (await v.get('/api/my').expect(200)).body as StudentHome
+    expect(home.notices[0]).toMatchObject({ kind: '申請', body: '十點班已額滿' })
+  })
+})

@@ -86,7 +86,7 @@ export const coursePatchSchema = z
 export const courseIdsSchema = z.object({ ids: z.array(id(8)).min(1).max(200) })
 export const courseBatchSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('publish'), ids: z.array(id(8)).min(1).max(200) }),
-  z.object({ action: z.literal('notify'), ids: z.array(id(8)).min(1).max(200) }),
+  z.object({ action: z.literal('notify'), ids: z.array(id(8)).min(1).max(200), msg: text(300).optional() }),
   z.object({ action: z.literal('room'), ids: z.array(id(8)).min(1).max(200), room: id(16) }),
 ])
 
@@ -195,3 +195,5 @@ export const requestDecideSchema = z.object({
   approve: z.boolean(),
   reply: text(200),
 })
+
+export const teacherRemindSchema = z.object({ ids: z.array(id(8)).min(1).max(100) })

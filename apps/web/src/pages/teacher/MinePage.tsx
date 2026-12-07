@@ -8,10 +8,20 @@ import { GGrid } from '../calendar/CalendarPage'
 import { openCourseView, openExportPreview } from '../calendar/CourseView'
 import { dAdd, monOf, termRange } from '../calendar/calendarUtil'
 import { Options } from '../common'
+import { NoticeList } from '../../ui/NoticeList'
+import { api } from '../../lib/api'
+import { useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import type { Bootstrap, Notice } from '@sched/shared'
 
 /** 老師視角：我的課表（只能看，不能拖） */
 export default function MinePage() {
   const d = useData()
+  const qc = useQueryClient()
+  const seen = useCallback(async () => {
+    const r = await api.post<{ notices: Notice[] }>('/notices/read').catch(() => null)
+    if (r) qc.setQueryData<Bootstrap>(['bootstrap'], (b) => b && { ...b, notices: r.notices })
+  }, [qc])
   const me = d.me.teacherId ? d.tById(d.me.teacherId) : undefined
   const [term, setTerm] = useState(TERM)
   if (!me)
@@ -96,6 +106,7 @@ export default function MinePage() {
           />
         </div>
       </div>
+      <NoticeList list={d.notices} onSeen={seen} />
       <div className="panel">
         <h2>本季授課清單</h2>
         <div className="scroll">

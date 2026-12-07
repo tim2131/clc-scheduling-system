@@ -145,6 +145,8 @@ export interface Bootstrap {
   settings: Settings
   /** 學生調整時段申請（只有管理者會拿到，老師是空陣列） */
   requests: StudentRequest[]
+  /** 給目前登入老師的通知（管理者是空陣列） */
+  notices: Notice[]
   sandbox: { id: string; expiresAt: string }
 }
 
@@ -203,4 +205,16 @@ export interface StudentHome {
     teacher: string
   }[]
   requests: StudentRequest[]
+  notices: Notice[]
+}
+
+/** 站內通知（學生、老師各自看得到自己的） */
+export interface Notice {
+  id: number
+  kind: string
+  title: string
+  body: string
+  sender: string
+  createdAt: string
+  read: boolean
 }
