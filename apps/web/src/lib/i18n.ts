@@ -819,6 +819,38 @@ const EN_DICT: [string, string][] = [
 "Account"
 ],
 [
+"變更密碼",
+"Change password"
+],
+[
+"示範用",
+"Demo"
+],
+[
+"切換為老師視角",
+"Switch to teacher view"
+],
+[
+"切換為學生視角",
+"Switch to student view"
+],
+[
+"切換回管理者",
+"Switch back to admin"
+],
+[
+"還原示範資料",
+"Reset demo data"
+],
+[
+"學生調整時段申請待審核",
+"student time-change requests pending"
+],
+[
+"學生調整申請",
+"Student requests"
+],
+[
 "密碼",
 "Password"
 ],
