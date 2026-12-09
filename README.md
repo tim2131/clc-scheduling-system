@@ -135,17 +135,17 @@ API 測試會清空並重建測試資料庫，預設連 `mysql://sched:sched@127
 | 用途     | 服務                                                                            | 免費額度                                                 |
 | -------- | ------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | 資料庫   | [TiDB Cloud Starter](https://www.pingcap.com/tidb-cloud-starter/)（相容 MySQL） | 5 GiB 儲存、每月 5,000 萬 RU，強制 TLS 加密連線          |
-| 應用程式 | [Render](https://render.com) Free Web Service（Docker）                         | 自動簽發 HTTPS 憑證；閒置 15 分鐘會休眠，喚醒約需 1 分鐘 |
+| 應用程式 | [Vercel](https://vercel.com) Hobby（前端 CDN＋API 無伺服器函式）               | 自動簽發 HTTPS 憑證；不會休眠                            |
 
 1. **資料庫**：在 TiDB Cloud 建立 Starter 實例（建議選新加坡），把消費上限設為 $0。用 SQL Editor 執行 `CREATE DATABASE sched;`，再到 Connect 產生密碼。
-2. **應用程式**：Render → New → **Blueprint** → 選這個 repo，會讀取 [`render.yaml`](render.yaml) 建立免費的 Docker 服務；`JWT_SECRET` 由 Render 自動產生。
+2. **應用程式**：Vercel → Add New → Project → 匯入這個 repo，Application Preset 選 **Other**（[`vercel.json`](vercel.json) 已設定好建置與路由）。
 3. **只需要手動填一個變數**：
 
    ```
    DATABASE_URL=mysql://<前綴>.root:<密碼>@gateway01.<區域>.prod.aws.tidbcloud.com:4000/sched
    ```
 
-其他設定（`DB_SSL`、`COOKIE_SECURE`、`TRUST_PROXY`）已寫在 `render.yaml`，Render 的網址會自動加入允許來源。開啟 `COOKIE_SECURE` 後，http 會自動導向 https 並送出 HSTS 標頭；第一次啟動會自動建立資料表，訪客沙盒 24 小時後自動清除，資料量不會持續成長。
+其他設定（`DB_SSL`、`COOKIE_SECURE`、`TRUST_PROXY`、`JWT_SECRET`）會在 Vercel 上自動套用預設值。開啟 `COOKIE_SECURE` 後，http 會自動導向 https 並送出 HSTS 標頭；第一次啟動會自動建立資料表，訪客沙盒 24 小時後自動清除，資料量不會持續成長。
 
 改用其他平台時，同一個 `Dockerfile` 也能部署到 Railway、Fly.io 或任何支援 Docker 的主機；資料庫可換成任一 MySQL 8 服務（需要加密連線時設 `DB_SSL=true`，自簽憑證另外提供 `DB_SSL_CA`）。
 
