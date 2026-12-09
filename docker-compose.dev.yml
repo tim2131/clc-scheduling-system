@@ -1,0 +1,83 @@
+# 智慧排課與分班系統｜Docker 開發環境（改程式自動更新）
+#   docker compose -f docker-compose.dev.yml up
+#   網站   http://localhost:5176   （Vite，存檔後畫面立即更新）
+#   API    http://localhost:4300/api/health   （tsx watch，存檔後自動重啟）
+#   MySQL  127.0.0.1:3309   帳號 sched / 密碼 sched（僅限本機開發）
+# 測試：docker compose -f docker-compose.dev.yml exec api npm test
+# 停止：docker compose -f docker-compose.dev.yml down（加 -v 會一併清除資料庫）
+# 原始碼直接掛進容器；node_modules 放在 Docker volume，不會跟 Windows／macOS 主機的套件混用
+name: scheduling-system-dev
+
+x-node: &node
+  image: node:22-alpine
+  working_dir: /app
+  volumes:
+    - .:/app
+    - node_modules:/app/node_modules
+    - api_node_modules:/app/apps/api/node_modules
+    - web_node_modules:/app/apps/web/node_modules
+    - shared_node_modules:/app/packages/shared/node_modules
+  environment: &nodeenv
+    # Windows／macOS 掛載的資料夾收不到檔案變更通知，改用輪詢偵測
+    CHOKIDAR_USEPOLLING: "true"
+    DOCKER_POLL: "1"
+
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: sched
+      MYSQL_USER: sched
+      MYSQL_PASSWORD: sched
+      MYSQL_ROOT_PASSWORD: sched-root-local-only
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports: ["127.0.0.1:${DB_PORT:-3309}:3306"]   # 主機埠被占用時：DB_PORT=其他埠號
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./docker/mysql-init.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-usched", "-psched"]
+      interval: 5s
+      retries: 30
+
+  # 第一次啟動時安裝套件（之後沿用 volume 裡的套件；package-lock 有變動時再跑一次）
+  install:
+    <<: *node
+    command: ["sh", "-c", "npm ci --no-audit --no-fund"]
+    restart: "no"
+
+  api:
+    <<: *node
+    depends_on:
+      install: { condition: service_completed_successfully }
+      db: { condition: service_healthy }
+    command: ["npm", "run", "dev", "-w", "@sched/api"]
+    environment:
+      <<: *nodeenv
+      PORT: "4000"
+      DATABASE_URL: mysql://sched:sched@db:3306/sched
+      TEST_DATABASE_URL: mysql://sched:sched@db:3306/sched_test
+      # 資料庫只在 Compose 內部網路，允許取得 MySQL 8.4 的公鑰完成登入
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
+      COOKIE_SECURE: "false"
+      CORS_ORIGINS: http://localhost:${WEB_PORT:-5176},http://127.0.0.1:${WEB_PORT:-5176}
+      JWT_SECRET: local-docker-dev-secret-please-change-0123456789
+    ports: ["${API_PORT:-4300}:4000"]
+
+  web:
+    <<: *node
+    depends_on:
+      install: { condition: service_completed_successfully }
+      api: { condition: service_started }
+    command: ["npm", "run", "dev", "-w", "@sched/web", "--", "--host", "0.0.0.0", "--port", "5176"]
+    environment:
+      <<: *nodeenv
+      API_URL: http://api:4000
+    ports: ["${WEB_PORT:-5176}:5176"]
+
+volumes:
+  node_modules:
+  api_node_modules:
+  web_node_modules:
+  shared_node_modules:
+  dbdata:
