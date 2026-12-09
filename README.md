@@ -58,7 +58,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-打開 <http://localhost:8080>，點登入頁的示範帳號即可。MySQL 會開在 `127.0.0.1:3307`，避開本機常用的 3306。
+打開 <http://localhost:8080>，點登入頁的示範帳號即可。MySQL 會開在 `127.0.0.1:3312`，避開本機常用的 3306。
 
 ### 方法二：本機開發（熱更新）
 
