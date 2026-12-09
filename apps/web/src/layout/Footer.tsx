@@ -7,7 +7,7 @@ export function Footer() {
       <div className="in2">
         <div className="lg">
           <div style={{ height: 54, marginBottom: 22 }}>
-            <svg viewBox="0 0 300 54" height="54" role="img" aria-label="示範大學 智慧排課與分班系統">
+            <svg viewBox="0 0 330 54" height="54" role="img" aria-label="示範大學 智慧排課與分班系統">
               <text x="0" y="24" fill="#fff" fontSize="22" fontWeight="700" letterSpacing="2">
                 示範大學 智慧排課與分班系統
               </text>
