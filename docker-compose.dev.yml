@@ -6,7 +6,8 @@
 # 測試：docker compose -f docker-compose.dev.yml exec api npm test
 # 停止：docker compose -f docker-compose.dev.yml down（加 -v 會一併清除資料庫）
 # 原始碼直接掛進容器；node_modules 放在 Docker volume，不會跟 Windows／macOS 主機的套件混用
-name: scheduling-system-dev
+# 開發版與正式版共用同一個 Compose 專案名稱與資料庫 volume：同一個網站在 Docker 裡只會有一組容器、一個資料庫
+name: clc-scheduling-system
 
 x-node: &node
   image: node:22-alpine
@@ -33,7 +34,7 @@ services:
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     ports: ["127.0.0.1:${DB_PORT:-3309}:3306"]   # 主機埠被占用時：DB_PORT=其他埠號
     volumes:
-      - dbdata:/var/lib/mysql
+      - db-data:/var/lib/mysql
       - ./docker/mysql-init.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-usched", "-psched"]
@@ -80,4 +81,4 @@ volumes:
   api_node_modules:
   web_node_modules:
   shared_node_modules:
-  dbdata:
+  db-data:

@@ -3,6 +3,9 @@
 #   MySQL    127.0.0.1:3312（帳號 sched / 密碼見 .env，避開本機常用的 3306）
 # 只要資料庫（開發時前後端用 npm run dev）：docker compose up -d db
 
+# 開發版與正式版共用同一個 Compose 專案名稱與資料庫 volume：同一個網站在 Docker 裡只會有一組容器、一個資料庫
+name: clc-scheduling-system
+
 services:
   db:
     image: mysql:8.4
