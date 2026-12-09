@@ -2,7 +2,7 @@
   "name": "scheduling-system",
   "version": "1.0.0",
   "private": true,
-  "description": "華語中心排課系統：React + Node.js + MySQL，含訪客獨立沙盒與資安強化",
+  "description": "智慧排課與分班系統：React + Node.js + MySQL，含訪客獨立沙盒與資安強化",
   "workspaces": [
     "packages/*",
     "apps/*"

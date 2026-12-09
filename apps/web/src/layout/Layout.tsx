@@ -47,7 +47,7 @@ export function Header({
 }) {
   return (
     <header className="top">
-      <Link className="logo" to={home} aria-label="示範大學 華語中心 排課系統首頁">
+      <Link className="logo" to={home} aria-label="智慧排課與分班系統 首頁">
         <Logo />
       </Link>
       <span className="sp" />

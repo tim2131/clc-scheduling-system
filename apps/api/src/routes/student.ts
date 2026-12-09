@@ -22,7 +22,7 @@ const myId = (req: Parameters<Parameters<typeof studentRouter.get>[1]>[0]) => {
 
 async function home(sbx: string, id: string): Promise<StudentHome> {
   const [row] = await q(pool, 'SELECT * FROM students WHERE sandbox_id = ? AND id = ?', [sbx, id])
-  if (!row) throw notFound('找不到你的學生資料，請聯絡華語中心')
+  if (!row) throw notFound('找不到你的學生資料，請聯絡教務單位')
   const s = toStudent(row)
   const [courses, teachers, rooms, requests, notices] = await Promise.all([
     loadCourses(pool, sbx),
@@ -85,7 +85,7 @@ studentRouter.post('/requests', async (req, res) => {
   const sbx = req.sandbox!.id
   const id = myId(req)
   const [s] = await q(pool, 'SELECT pref_code FROM students WHERE sandbox_id = ? AND id = ?', [sbx, id])
-  if (!s) throw notFound('找不到你的學生資料，請聯絡華語中心')
+  if (!s) throw notFound('找不到你的學生資料，請聯絡教務單位')
   if (s.pref_code === v.want) throw badRequest('這就是你目前的時段，請選擇其他時段')
   const [{ n }] = await q<{ n: number }>(
     pool,

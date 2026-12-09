@@ -1,5 +1,5 @@
 // 去識別化的示範標誌（取代原學校校徽），白色線條放在橘色頁首上
-export function Logo({ title = '示範大學 華語中心' }: { title?: string }) {
+export function Logo({ title = '示範大學 智慧排課' }: { title?: string }) {
   return (
     <svg viewBox="0 0 650 110" height="100%" role="img" aria-label={title} style={{ display: 'block', width: 'auto' }}>
       <g fill="none" stroke="#fff" strokeWidth="5">
@@ -16,10 +16,10 @@ export function Logo({ title = '示範大學 華語中心' }: { title?: string }
         letterSpacing="3"
         fontFamily="'Noto Sans TC',sans-serif"
       >
-        示範大學 華語中心
+        示範大學 智慧排課
       </text>
       <text x="120" y="88" fill="#fff" fontSize="17" letterSpacing="1.2" opacity=".92" fontFamily="Inter,sans-serif">
-        DEMO UNIVERSITY · CHINESE LANGUAGE CENTER
+        DEMO UNIVERSITY · SMART SCHEDULING
       </text>
     </svg>
   )
