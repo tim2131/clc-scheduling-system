@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App } from './App'
 import './styles/app.css'
 import './styles/extra.css'
+import { initTableCards } from './ui/tableCards'
 
 // 與原型相同：桌機依 1920 寬等比縮放，手機與平板維持原尺寸
 function fitZoom() {
@@ -20,6 +21,7 @@ fitZoom()
 window.addEventListener('resize', fitZoom)
 const onScroll = () => document.documentElement.classList.toggle('scrolled', window.scrollY > 40)
 window.addEventListener('scroll', onScroll, { passive: true })
+initTableCards()
 
 const qc = new QueryClient({
   defaultOptions: {

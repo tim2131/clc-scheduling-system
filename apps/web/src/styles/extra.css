@@ -52,3 +52,21 @@ a:focus-visible,
   outline: 3px solid rgba(40, 115, 125, 0.45);
   outline-offset: 2px;
 }
+
+/* ===== 平板、手機：放不下的資料表改成卡片（ui/tableCards.ts 判斷並加上 .tbl-cards） ===== */
+.scroll.scroll-cards { overflow-x: visible; }
+.tbl.tbl-cards, .tbl.tbl-cards tbody, .tbl.tbl-cards tr, .tbl.tbl-cards td { display: block; width: 100%; }
+.tbl.tbl-cards thead { display: none; }
+.tbl.tbl-cards tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.tbl.tbl-cards tbody tr { border: 1px solid var(--line, #dde3e2); border-radius: 10px; padding: 8px 14px; background: #fff !important; }
+.tbl.tbl-cards td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0 !important; border: 0 !important; text-align: right !important; white-space: normal !important; min-width: 0; }
+.tbl.tbl-cards td::before { content: attr(data-label); flex: none; text-align: left; color: var(--muted, #6b7877); font-size: 13px; white-space: nowrap; }
+.tbl.tbl-cards td[data-label='']::before { content: none; }
+.tbl.tbl-cards td[data-label=''] { justify-content: flex-start; }
+.tbl.tbl-cards td + td { border-top: 1px dashed var(--line, #e6ebea) !important; }
+.tbl.tbl-cards td .ops, .tbl.tbl-cards td.ops { flex-wrap: wrap; justify-content: flex-end; }
+.tbl.tbl-cards td:empty { display: none; }
+/* 平板：週行事曆、教師課表直接排滿寬度（不用左右滑）；手機維持可左右滑或改看日檢視 */
+@media (min-width: 761px) and (max-width: 1099px) {
+  .calwrap .cal, .calwrap .gcal { min-width: 0; }
+}
