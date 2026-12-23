@@ -1,11 +1,14 @@
-// 管理者看志願：依課程整理、志願序批次編輯
+// 管理者看志願：依課程整理、逐位編輯後一次儲存
 import { useState } from 'react'
 import { ELECTIVES, MAX_WISHES, SUBJECTS, WISH_NAMES, wishError, type Teacher } from '@sched/shared'
 import { api } from '../../lib/api'
 import { run, useData, usePatch } from '../../state/data'
 import { Icon } from '../../ui/Icon'
-import { alertBox, closeModal, openModal, toast } from '../../ui/store'
-import { WishSelect } from './WishEditor'
+import { FormBody } from '../../ui/FormBody'
+import { closeModal, openModal, toast } from '../../ui/store'
+import { usePhone } from '../../lib/useMedia'
+import { Options } from '../common'
+import { fromWishState, toWishState, WishEditor } from './WishEditor'
 
 const COURSES: readonly string[] = [...SUBJECTS, ...ELECTIVES]
 const RANKS = Array.from({ length: MAX_WISHES }, (_, i) => i)
@@ -83,120 +86,85 @@ function SummaryBody() {
 }
 export const openWishSummary = () => openModal({ title: '志願序整理結果', cls: 'lg', raw: true, body: <SummaryBody /> })
 
+/** 左邊選老師、右邊編輯志願；改過的會標記，最後一次儲存 */
 function BatchBody() {
   const d = useData()
   const patch = usePatch()
-  const init = () => d.teachers.map((x) => ({ id: x.id, wishes: x.wishes ?? [], others: x.others.join('、') }))
-  const [first] = useState(init)
-  const [rows, setRows] = useState(first)
-  const [bad, setBad] = useState('')
-  const [busy, setBusy] = useState(false)
-  const set = (id: string, p: Partial<(typeof rows)[number]>) => {
-    setBad('')
-    setRows(rows.map((r) => (r.id === id ? { ...r, ...p } : r)))
-  }
+  const phone = usePhone()
+  const [first] = useState(() => Object.fromEntries(d.teachers.map((x) => [x.id, toWishState(x)])))
+  const [v, setV] = useState(first)
+  const [at, setAt] = useState(d.teachers.find((x) => !x.wishes)?.id ?? d.teachers[0]?.id ?? '')
+  const same = (id: string) => JSON.stringify(fromWishState(v[id]!)) === JSON.stringify(fromWishState(first[id]!))
+  const changed = d.teachers.filter((x) => !same(x.id))
+  const ids = d.teachers.map((x) => x.id)
+  const step = (n: number) => setAt(ids[(ids.indexOf(at) + n + ids.length) % ids.length]!)
+  const mark = (x: Teacher) => (!same(x.id) ? '已修改' : x.wishes ? '已填寫' : '無回應')
+
   const save = async () => {
-    const changed = rows
-      .filter((r, i) => JSON.stringify(r) !== JSON.stringify(first[i]))
-      .map((r) => ({
-        id: r.id,
-        wishes: r.wishes,
-        others: r.others
-          .split(/[、,，]/)
-          .map((v) => v.trim())
-          .filter(Boolean),
-      }))
-    if (!changed.length) {
-      closeModal()
-      return toast('志願序沒有變更')
-    }
-    for (const r of changed) {
-      const e = wishError(r.wishes, r.others)
+    if (!changed.length) return toast('志願序沒有變更')
+    const rows = changed.map((x) => ({ id: x.id, ...fromWishState(v[x.id]!) }))
+    for (const r of rows) {
+      const e = wishError(r.wishes ?? [], r.others)
       if (!e) continue
-      setBad(r.id)
-      document.getElementById('bw-' + r.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      return toast(`${d.tName(r.id)}：${e}`)
+      setAt(r.id)
+      toast(`${d.tName(r.id)}：${e}`)
+      return false
     }
-    setBusy(true)
-    const res = await run(
-      api.put<{ teachers: Teacher[] }>('/teachers/wishes', {
-        rows: changed.map((r) => (r.wishes.length || r.others.length ? r : { ...r, wishes: null })),
-      }),
-    )
-    setBusy(false)
-    if (!res) return
+    const res = await run(api.put<{ teachers: Teacher[] }>('/teachers/wishes', { rows }))
+    if (!res) return false
     patch.teachers(res.teachers)
-    closeModal()
     const noLevel = res.teachers.filter(
       (t) => t.active && t.wishes?.some((w) => (SUBJECTS as readonly string[]).includes(w)) && !t.lv.length,
     )
-    if (noLevel.length)
-      alertBox(
-        '志願序已更新',
-        `${noLevel.map((t) => t.name).join('、')} 還沒勾選可授課級數，請到「編輯教師資料」補上。`,
-      )
-    else toast('志願序已更新')
+    toast(
+      noLevel.length
+        ? `志願序已更新。${noLevel.map((t) => t.name).join('、')} 還沒勾選可授課級數，請到「編輯」補上`
+        : `已更新 ${rows.length} 位老師的志願序`,
+    )
   }
   return (
-    <>
-      <div className="mb">
-        <p className="muted">
-          直接在表格中調整各老師想開的課程，完成後按「儲存」。志願要從第一志願依序填；五個志願和「其他」都沒填的老師，會標示為「無回應」。
-        </p>
-        <div className="scroll">
-          <table className="tbl z bwtbl">
-            <thead>
-              <tr>
-                <th>教師</th>
-                <th>專兼任</th>
-                {WISH_NAMES.map((n) => (
-                  <th key={n}>{n}</th>
-                ))}
-                <th>其他（以、分隔）</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} id={'bw-' + r.id} className={bad === r.id ? 'bad' : ''}>
-                  <td>
-                    <b>{d.tName(r.id)}</b>
-                  </td>
-                  <td>{d.tById(r.id)?.type}</td>
-                  {RANKS.map((i) => (
-                    <td key={i}>
-                      <WishSelect
-                        short
-                        wishes={r.wishes}
-                        i={i}
-                        label={`${d.tName(r.id)} ${WISH_NAMES[i]}`}
-                        onChange={(wishes) => set(r.id, { wishes })}
-                      />
-                    </td>
-                  ))}
-                  <td>
-                    <input
-                      className="in"
-                      value={r.others}
-                      placeholder="—"
-                      aria-label={d.tName(r.id) + ' 其他志願'}
-                      onChange={(e) => set(r.id, { others: e.target.value })}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <FormBody
+      onSave={save}
+      saveText={changed.length ? <>儲存（已修改 {changed.length} 位）</> : '儲存'}
+      disabled={!changed.length}
+    >
+      <div className="wbat">
+        {phone ? (
+          <select className="in" aria-label="選擇老師" value={at} onChange={(e) => setAt(e.target.value)}>
+            <Options items={d.teachers.map((x) => [x.id, `${x.name}（${mark(x)}）`] as const)} />
+          </select>
+        ) : (
+          <div className="wbl" role="group" aria-label="選擇老師">
+            {d.teachers.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                className={x.id === at ? 'on' : ''}
+                aria-pressed={x.id === at}
+                onClick={() => setAt(x.id)}
+              >
+                <b>{x.name}</b>
+                <small className={same(x.id) ? (x.wishes ? '' : 'no') : 'md'}>{mark(x)}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="wbf">
+          <div className="row">
+            <h3>{d.tName(at)} 老師的志願</h3>
+            <span className="right row">
+              <button type="button" className="btn sm ol2" onClick={() => step(-1)}>
+                上一位
+              </button>
+              <button type="button" className="btn sm ol2" onClick={() => step(1)}>
+                下一位
+              </button>
+            </span>
+          </div>
+          <WishEditor key={at} value={v[at]!} onChange={(x) => setV({ ...v, [at]: x })} />
         </div>
       </div>
-      <div className="mf">
-        <button type="button" className="btn big ok" disabled={busy} onClick={save}>
-          <Icon n="save" /> 儲存
-        </button>
-        <button type="button" className="btn big grey" onClick={closeModal}>
-          <Icon n="undo" /> 返回取消
-        </button>
-      </div>
-    </>
+    </FormBody>
   )
 }
-export const openWishBatch = () => openModal({ title: '志願序批次編輯', cls: 'lg', raw: true, body: <BatchBody /> })
+export const openWishBatch = () => openModal({ title: '志願序批次編輯', cls: 'mid', raw: true, body: <BatchBody /> })

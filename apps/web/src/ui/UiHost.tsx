@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import { Icon } from './Icon'
 import { closeDrawer, closeModal, closeSnack, openModal, registerConfirm, useUi, type ConfirmOpts } from './store'
 
@@ -73,6 +73,7 @@ export function UiHost() {
     // 有指定 autofocus 的才聚焦；否則聚焦彈窗本身，避免長表單一打開就捲到中間
     const first = el?.querySelector<HTMLElement>('[autofocus]')
     ;(first ?? el)?.focus({ preventScroll: true })
+    el?.parentElement?.scrollTo(0, 0)
     return () => prev?.focus?.()
   }, [ui.modal?.id])
 
@@ -94,22 +95,25 @@ export function UiHost() {
             tabIndex={-1}
             style={{ outline: 'none' }}
           >
-            <header>
-              {ui.modal.title}
-              {!ui.modal.cls?.includes('nox') && (
-                <button className="x" aria-label="關閉" onClick={closeModal}>
-                  <Icon n="x" />
-                </button>
+            {/* key：接著開下一個視窗時內容整個重來，不會留著上一筆 */}
+            <Fragment key={ui.modal.id}>
+              <header>
+                {ui.modal.title}
+                {!ui.modal.cls?.includes('nox') && (
+                  <button className="x" aria-label="關閉" onClick={closeModal}>
+                    <Icon n="x" />
+                  </button>
+                )}
+              </header>
+              {ui.modal.raw ? (
+                ui.modal.body
+              ) : (
+                <>
+                  <div className="mb">{ui.modal.body}</div>
+                  {ui.modal.foot && <div className="mf">{ui.modal.foot}</div>}
+                </>
               )}
-            </header>
-            {ui.modal.raw ? (
-              ui.modal.body
-            ) : (
-              <>
-                <div className="mb">{ui.modal.body}</div>
-                {ui.modal.foot && <div className="mf">{ui.modal.foot}</div>}
-              </>
-            )}
+            </Fragment>
           </div>
         </div>
       )}

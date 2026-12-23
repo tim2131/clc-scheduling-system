@@ -3,9 +3,8 @@ import { useState } from 'react'
 import { scoreLevel } from '@sched/shared'
 import { useData } from '../../state/data'
 import { Icon } from '../../ui/Icon'
-import { toast } from '../../ui/store'
 import { Check, hasLevel, LvChip, Options, Panel, SearchBox, sortStudents, TypeChip, usePager } from '../common'
-import { LEVEL_OPTIONS, openBatchLevel, openGradeEdit, useChangeLevel } from './levels'
+import { LEVEL_OPTIONS, openBatchLevel, openGradeEdit } from './levels'
 
 const TABS = [
   ['wait', '待判定'],
@@ -15,7 +14,6 @@ const TABS = [
 
 export default function PlacementPage() {
   const d = useData()
-  const change = useChangeLevel()
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('wait')
   const [f, setF] = useState({ sug: '', type: '', q: '' })
   const [sel, setSel] = useState<Set<string>>(new Set())
@@ -104,13 +102,6 @@ export default function PlacementPage() {
           本頁全選
         </Check>
         <span className="muted">已勾選 {picked.length} 位</span>
-        <button
-          type="button"
-          className="btn sm ol2"
-          onClick={() => (picked.length ? change(picked, 'sug', { done: clear }) : toast('請先勾選學生'))}
-        >
-          <Icon n="check" /> 套用系統建議
-        </button>
         <button type="button" className="btn sm pri" onClick={() => openBatchLevel(picked, clear)}>
           <Icon n="pencil" /> 批次判定級數
         </button>
@@ -130,8 +121,7 @@ export default function PlacementPage() {
                   <th>閱讀</th>
                   <th>綜合</th>
                   <th>系統建議</th>
-                  <th>判定級數</th>
-                  <th>判定紀錄</th>
+                  <th>判定結果</th>
                   <th>操作</th>
                 </tr>
               </thead>
@@ -164,21 +154,11 @@ export default function PlacementPage() {
                       <LvChip l={s.sug} />
                     </td>
                     <td>
-                      <select
-                        className="in"
-                        aria-label={s.zh + ' 判定級數'}
-                        value={hasLevel(s.level) ? s.level : ''}
-                        onChange={(e) => e.target.value && change([s.id], e.target.value)}
-                      >
-                        <Options items={LEVEL_OPTIONS} placeholder={hasLevel(s.level) ? undefined : '請選擇'} />
-                      </select>
-                    </td>
-                    <td>
                       {hasLevel(s.level) ? (
                         <>
-                          {s.judgeBy || '系統匯入'}
+                          <LvChip l={s.level} />
                           <small title={s.judgeWhy || undefined}>
-                            {s.judgeAt ?? s.enroll.slice(0, 10)}
+                            {s.judgeBy || '系統匯入'}・{(s.judgeAt ?? s.enroll).slice(0, 10)}
                             {s.judgeWhy ? '・已改判' : ''}
                           </small>
                         </>
@@ -187,8 +167,17 @@ export default function PlacementPage() {
                       )}
                     </td>
                     <td>
-                      <button type="button" className="btn xs vw" onClick={() => openGradeEdit(s.id)}>
-                        <Icon n="eye" /> 詳細
+                      <button
+                        type="button"
+                        className={'btn xs ' + (hasLevel(s.level) ? 'vw' : 'ed')}
+                        onClick={() =>
+                          openGradeEdit(
+                            s.id,
+                            list.map((x) => x.id),
+                          )
+                        }
+                      >
+                        <Icon n="pencil" /> {hasLevel(s.level) ? '重新判定' : '判定'}
                       </button>
                     </td>
                   </tr>

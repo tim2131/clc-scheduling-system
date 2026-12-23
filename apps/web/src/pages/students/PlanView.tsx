@@ -18,6 +18,7 @@ import {
 import { api } from '../../lib/api'
 import { run, useData, usePatch } from '../../state/data'
 import { Icon } from '../../ui/Icon'
+import { FormBody, Picks } from '../../ui/FormBody'
 import { closeModal, confirmBox, openModal, toast } from '../../ui/store'
 import { hasLevel, Options, sortStudents, TypeChip } from '../common'
 
@@ -91,6 +92,54 @@ function PlanList({ level, code }: { level: string; code: string }) {
   )
 }
 
+/** 決定這個時段開幾班：人數和建議放在一起看，選好按儲存 */
+function DecideForm({
+  r,
+  items,
+  onSave,
+}: {
+  r: PlanRow
+  items: (readonly [string, string])[]
+  onSave: (v: string) => Promise<boolean>
+}) {
+  const [v, setV] = useState(r.decision)
+  const fresh = r.own.filter((s) => s.type === 'new').length
+  return (
+    <FormBody onSave={() => (v === r.decision ? toast('開班決定沒有變更') : onSave(v))}>
+      <div className="trf">
+        <div>
+          <span>想上的學生</span>
+          <b>
+            {r.own.length} 人（新生 {fresh}・舊生 {r.own.length - fresh}）
+          </b>
+        </div>
+        {r.merged.length > 0 && (
+          <div>
+            <span>其他時段併入</span>
+            <b>{r.merged.length} 人</b>
+          </div>
+        )}
+        <div>
+          <span>系統建議</span>
+          <b>{r.suggest > 0 ? `開 ${r.suggest} 班` : r.suggest < 0 ? '人數偏少，建議合併' : '無人選'}</b>
+        </div>
+        <div>
+          <span>本季已開</span>
+          <b>{r.open.length ? `${r.open.length} 班（${codes(r.open)}）` : '尚未開班'}</b>
+        </div>
+      </div>
+      <h3>老師決定</h3>
+      <Picks
+        wide
+        label="開班決定"
+        value={v}
+        onChange={setV}
+        items={items.map(([k, l]) => [k, l, k && k === String(r.suggest) ? '系統建議' : undefined] as const)}
+      />
+    </FormBody>
+  )
+}
+
 export function PlanView() {
   const d = useData()
   const patch = usePatch()
@@ -119,7 +168,7 @@ export function PlanView() {
   }
   const decide = async (k: string, v: string) => {
     const s = await save({ openDecisions: { [planKey(d.term, level, k)]: v } })
-    if (!s) return
+    if (!s) return false
     const r = planRow(level, k, {
       students: act,
       courses: d.courses,
@@ -141,6 +190,7 @@ export function PlanView() {
                 ? `已儲存。目前已開 ${r.open.length} 班，比決定多 ${r.open.length - Number(v)} 班`
                 : `已儲存。${at} 的班級已開足`,
     )
+    return true
   }
   const clear = async () => {
     const ok = await confirmBox({
@@ -210,6 +260,14 @@ export function PlanView() {
         ]),
   ]
 
+  const openDecide = (r: PlanRow) =>
+    openModal({
+      title: `開班決定・${level}級 ${SLOT_CODES[r.code]}`,
+      cls: 'sm',
+      raw: true,
+      body: <DecideForm r={r} items={options(r)} onSave={(v) => decide(r.code, v)} />,
+    })
+
   if (!levels.length) return <p className="muted plnone">{d.term}目前沒有報名的學生。</p>
   return (
     <>
@@ -223,7 +281,7 @@ export function PlanView() {
         <div>
           <b>2</b>
           <p>
-            <strong>決定開幾班</strong>選好會自動儲存，還不會產生課程
+            <strong>決定開幾班</strong>選好按儲存，這時還不會產生課程
           </p>
         </div>
         <div>
@@ -290,7 +348,7 @@ export function PlanView() {
                     <b className="pt">{SLOT_CODES[r.code]}</b>
                     <small>
                       {slotTag(r.code)}
-                      <span className="pk">・週一至週五</span>
+                      <span className="wkd">・週一至週五</span>
                     </small>
                   </td>
                   <td>
@@ -354,14 +412,18 @@ export function PlanView() {
                     )}
                   </td>
                   <td>
-                    <select
-                      className="in"
-                      aria-label={`${level}級 ${short(r.code)} 開班決定`}
-                      value={r.decision}
-                      onChange={(e) => decide(r.code, e.target.value)}
-                    >
-                      <Options items={options(r)} />
-                    </select>
+                    {r.decision ? (
+                      <div className="pdc">
+                        <b>{options(r).find(([v]) => v === r.decision)?.[1]}</b>
+                        <button type="button" className="lnk" onClick={() => openDecide(r)}>
+                          修改決定
+                        </button>
+                      </div>
+                    ) : (
+                      <button type="button" className="btn sm ol2" onClick={() => openDecide(r)}>
+                        <Icon n="pencil" /> 決定開班
+                      </button>
+                    )}
                   </td>
                   <td className="pnx">{next(r)}</td>
                 </tr>

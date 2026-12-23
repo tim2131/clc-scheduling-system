@@ -12,6 +12,7 @@ import {
   type Conflict,
   type Course,
   type NextTermScope,
+  type Student,
   type StudentPlanStatus,
   type StudentType,
   type Term,
@@ -20,7 +21,8 @@ import { api } from '../../lib/api'
 import { run, useData, usePatch } from '../../state/data'
 import { setViewTerm } from '../../state/view'
 import { Icon } from '../../ui/Icon'
-import { confirmBox, toast } from '../../ui/store'
+import { FormBody } from '../../ui/FormBody'
+import { confirmBox, openModal, toast } from '../../ui/store'
 import { Codes, Options, Panel, TypeChip, usePager } from '../common'
 
 const SCOPES: [NextTermScope, string, string][] = [
@@ -69,6 +71,99 @@ export default function NextTermPage() {
       </Panel>
     )
   return <Wizard next={d.next} />
+}
+
+function StudentForm({
+  x,
+  codes,
+  ask,
+  onSave,
+}: {
+  x: { s: Student; to: string; why: string }
+  codes: string[]
+  /** 還沒確認的學生：存檔就等於確認 */
+  ask: boolean
+  onSave: (to: string) => void
+}) {
+  const [v, setV] = useState(x.to)
+  return (
+    <FormBody saveText={ask ? '確認分配' : '儲存'} onSave={() => onSave(v)}>
+      <div className="trf">
+        <div>
+          <span>學生</span>
+          <b>
+            {x.s.zh}（{x.s.en}）
+          </b>
+        </div>
+        <div>
+          <span>判定依據</span>
+          <b>
+            <Codes>{x.why}</Codes>
+          </b>
+        </div>
+      </div>
+      <div className="fld" style={{ marginTop: 18 }}>
+        <label htmlFor="ntTo2">下一季班別：</label>
+        <select className="in" id="ntTo2" value={v} onChange={(e) => setV(e.target.value)}>
+          <Options items={[...new Set([x.to, ...codes])]} />
+        </select>
+      </div>
+    </FormBody>
+  )
+}
+
+/** 換教師、教室：選的當下就看得到會不會衝堂 */
+function ClassForm({
+  c,
+  clashes,
+  onSave,
+}: {
+  c: Course
+  clashes: (v: { teacher: string; room: string }) => string[]
+  onSave: (v: { teacher: string; room: string }) => void
+}) {
+  const d = useData()
+  const [v, setV] = useState({ teacher: c.teacher, room: c.room })
+  const bad = clashes(v)
+  return (
+    <FormBody onSave={() => onSave(v)}>
+      <p style={{ marginTop: 0 }}>
+        <b>{c.name}</b>・<span className="nw">{timeLabel(c)}</span>
+      </p>
+      <div className="fld">
+        <label htmlFor="ntTc">教師：</label>
+        <select className="in" id="ntTc" value={v.teacher} onChange={(e) => setV({ ...v, teacher: e.target.value })}>
+          {!c.teacher && <option value="">待指派</option>}
+          <Options
+            items={d.teachers.filter((x) => x.active || x.id === c.teacher).map((x) => [x.id, x.name] as const)}
+          />
+        </select>
+      </div>
+      <div className="fld" style={{ marginTop: 14 }}>
+        <label htmlFor="ntRm">教室：</label>
+        <select className="in" id="ntRm" value={v.room} onChange={(e) => setV({ ...v, room: e.target.value })}>
+          <Options
+            items={d.rooms
+              .filter((r) => r.st !== '停用' || r.id === c.room)
+              .map((r) => [r.id, `${r.id}（${r.cap} 人）`] as const)}
+          />
+        </select>
+      </div>
+      <div className={'note ' + (bad.length ? 'red' : 'blue')} style={{ marginTop: 16 }} aria-live="polite">
+        <Icon n={bad.length ? 'warn' : 'check'} c={bad.length ? '#b83a2e' : '#28737d'} />
+        <div>
+          {bad.length ? (
+            <>
+              <b>這樣排會衝堂：</b>
+              <Codes>{bad.join('；')}</Codes>
+            </>
+          ) : (
+            '這樣排沒有衝堂。'
+          )}
+        </div>
+      </div>
+    </FormBody>
+  )
 }
 
 function Wizard({ next }: { next: Term }) {
@@ -123,13 +218,59 @@ function Wizard({ next }: { next: Term }) {
   const codes = [...new Set(plan.map.map((m) => m.code))]
   const noTeacher = draft.filter((c) => !c.teacher).length
 
-  const adjust = (id: string, k: 'teacher' | 'room', v: string) => {
-    const o = { ...over, [id]: { ...over[id], [k]: v } }
-    const n = make(o).cf.length
-    set({ over: o })
-    toast(
-      `${k === 'room' ? `教室已改為 ${v}` : `教師已改為 ${d.tName(v)}`}${n > cf.length ? '，但這樣會衝堂' : n < cf.length ? '，衝堂已排除' : ''}`,
-    )
+  /** 還沒確認的回流生、未回覆續讀的學生 */
+  const unsure = plan.stu.filter((x) => x.to !== '—' && x.st !== '自動分配' && x.st !== '不續讀')
+  const openStudent = (x: (typeof plan.stu)[number]) => {
+    const ask = unsure.includes(x)
+    openModal({
+      title: ask ? '確認學生分配' : '調整學生分配',
+      cls: 'sm',
+      raw: true,
+      body: (
+        <StudentForm
+          x={x}
+          codes={codes}
+          ask={ask}
+          onSave={(v) => {
+            set({ to: v === x.to ? to : { ...to, [x.s.id]: v }, ok: ask ? [...ok, x.s.id] : ok })
+            toast(ask ? `${x.s.zh} 已確認分配到 ${v}` : `${x.s.zh} 改分配到 ${v}`)
+          }}
+        />
+      ),
+    })
+  }
+  const confirmAll = async () => {
+    const yes = await confirmBox({
+      title: '全部確認分配',
+      okText: `確認 ${unsure.length} 位`,
+      msg: `${unsure.length} 位待確認的學生會依目前的分配結果排進下一季，之後仍可個別調整。`,
+    })
+    if (!yes) return
+    set({ ok: [...ok, ...unsure.map((x) => x.s.id)] })
+    toast(`已確認 ${unsure.length} 位學生的分配`)
+  }
+  /** 這門課換成這位老師、這間教室會有哪些衝堂 */
+  const clashes = (id: string, v: { teacher: string; room: string }) =>
+    make({ ...over, [id]: v })
+      .cf.filter((x) => [x.a.id, x.b.id].includes('N' + id))
+      .map(conflictLabel)
+  const openClass = (c: Course) => {
+    const id = c.id.slice(1)
+    openModal({
+      title: `調整 ${c.code} 的教師與教室`,
+      cls: 'sm',
+      raw: true,
+      body: (
+        <ClassForm
+          c={c}
+          clashes={(v) => clashes(id, v)}
+          onSave={(v) => {
+            set({ over: { ...over, [id]: v } })
+            toast(`${c.code} 已改為 ${d.tName(v.teacher) || '待指派'}・${v.room}`)
+          }}
+        />
+      ),
+    })
   }
   const publish = async () => {
     const sure = await confirmBox({
@@ -295,7 +436,14 @@ function Wizard({ next }: { next: Term }) {
               </tbody>
             </table>
           </div>
-          <h3 style={{ marginTop: 26 }}>學生分配預覽（可手動調整）</h3>
+          <div className="row hrow">
+            <h3>學生分配預覽</h3>
+            {withStudents && unsure.length > 0 && (
+              <button type="button" className="btn sm ol2 right" onClick={confirmAll}>
+                <Icon n="check" /> 全部確認（{unsure.length} 位待確認）
+              </button>
+            )}
+          </div>
           {!withStudents && (
             <div className="note" style={{ marginBottom: 12 }}>
               <Icon n="info" c="#28737d" />
@@ -311,6 +459,7 @@ function Wizard({ next }: { next: Term }) {
                   <th>判定依據</th>
                   <th>分配結果</th>
                   <th>狀態</th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -326,42 +475,24 @@ function Wizard({ next }: { next: Term }) {
                       <Codes>{x.why}</Codes>
                     </td>
                     <td>
-                      {x.to === '—' ? (
-                        '—'
-                      ) : (
-                        <select
-                          className="in"
-                          style={{ height: 32, width: 110 }}
-                          aria-label={x.s.zh + ' 分配班別'}
-                          value={x.to}
-                          disabled={!withStudents}
-                          onChange={(e) => {
-                            set({ to: { ...to, [x.s.id]: e.target.value } })
-                            toast(`${x.s.zh} 改分配到 ${e.target.value}`)
-                          }}
-                        >
-                          <Options items={[...new Set([x.to, ...codes])]} />
-                        </select>
-                      )}
+                      <b>{x.to}</b>
                     </td>
                     <td>
-                      <div className="stq">
-                        <span className={'pill ' + (PILL[x.st] ?? 'p-amb')} style={{ fontSize: 12.5 }}>
-                          {x.st === '自動分配' && ok.includes(x.s.id) ? '已確認' : x.st}
-                        </span>
-                        {withStudents && x.to !== '—' && x.st !== '自動分配' && x.st !== '不續讀' && (
-                          <button
-                            type="button"
-                            className="btn xs ed"
-                            onClick={() => {
-                              set({ ok: [...ok, x.s.id] })
-                              toast(x.s.zh + ' 已確認分配')
-                            }}
-                          >
-                            <Icon n="check" /> 確認分配
-                          </button>
-                        )}
-                      </div>
+                      <span className={'pill ' + (PILL[x.st] ?? 'p-amb')} style={{ fontSize: 12.5 }}>
+                        {x.st === '自動分配' && ok.includes(x.s.id) ? '已確認' : x.st}
+                      </span>
+                    </td>
+                    <td>
+                      {withStudents && x.to !== '—' && (
+                        <button
+                          type="button"
+                          className={'btn xs ' + (unsure.includes(x) ? 'ed' : 'vw')}
+                          onClick={() => openStudent(x)}
+                        >
+                          <Icon n={unsure.includes(x) ? 'check' : 'pencil'} />{' '}
+                          {unsure.includes(x) ? '確認分配' : '調整'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -386,7 +517,7 @@ function Wizard({ next }: { next: Term }) {
               <Icon n="warn" c="#b83a2e" />
               <div>
                 <b>衝堂再確認：</b>
-                <Codes>{cf.map(conflictLabel).join('；')}</Codes>，請於下表調整教室或教師。
+                <Codes>{cf.map(conflictLabel).join('；')}</Codes>，請按下表的「調整」換教室或教師。
               </div>
             </div>
           ) : (
@@ -420,51 +551,34 @@ function Wizard({ next }: { next: Term }) {
                   <th>教師</th>
                   <th>教室</th>
                   <th>人數</th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
                 {draft.map((c) => {
-                  const id = c.id.slice(1)
                   const bad = (k: Conflict['kind']) =>
-                    cf.some((x) => x.kind === k && (x.a.id === c.id || x.b.id === c.id)) ? ' bad' : ''
+                    cf.some((x) => x.kind === k && (x.a.id === c.id || x.b.id === c.id))
+                  const hit = bad('教師重複') || bad('教室重複')
                   return (
                     <tr key={c.id}>
                       <td>
                         <b>{courseNo(c.level, c.slot, c.sec)}</b> {c.name}／{c.code}
                       </td>
                       <td>{timeLabel(c)}</td>
-                      <td>
-                        <select
-                          className={'in' + bad('教師重複')}
-                          style={{ height: 32 }}
-                          aria-label={c.code + ' 教師'}
-                          value={c.teacher}
-                          onChange={(e) => e.target.value && adjust(id, 'teacher', e.target.value)}
-                        >
-                          {!c.teacher && <option value="">待指派</option>}
-                          <Options
-                            items={d.teachers
-                              .filter((x) => x.active || x.id === c.teacher)
-                              .map((x) => [x.id, x.name] as const)}
-                          />
-                        </select>
+                      <td className={bad('教師重複') ? 'cfx' : ''}>
+                        {c.teacher ? d.tName(c.teacher) : <span className="muted">待指派</span>}
                       </td>
-                      <td>
-                        <select
-                          className={'in' + bad('教室重複')}
-                          style={{ height: 32 }}
-                          aria-label={c.code + ' 教室'}
-                          value={c.room}
-                          onChange={(e) => adjust(id, 'room', e.target.value)}
-                        >
-                          <Options
-                            items={d.rooms
-                              .filter((r) => r.st !== '停用' || r.id === c.room)
-                              .map((r) => [r.id, `${r.id}（${r.cap} 人）`] as const)}
-                          />
-                        </select>
-                      </td>
+                      <td className={bad('教室重複') ? 'cfx' : ''}>{c.room}</td>
                       <td>{withStudents ? c.students.length : '—'}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className={'btn xs ' + (hit || !c.teacher ? 'ed' : 'vw')}
+                          onClick={() => openClass(c)}
+                        >
+                          <Icon n="pencil" /> {hit ? '排除衝堂' : c.teacher ? '調整' : '指派教師'}
+                        </button>
+                      </td>
                     </tr>
                   )
                 })}

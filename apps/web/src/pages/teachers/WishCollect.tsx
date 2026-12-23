@@ -1,19 +1,42 @@
 // 志願序收集：截止日期、提醒未填寫的老師、看目前填寫狀況
+import { useState } from 'react'
 import { type Settings } from '@sched/shared'
 import { api } from '../../lib/api'
 import { slash, ymd } from '../../lib/date'
 import { run, useData, usePatch } from '../../state/data'
 import { Icon } from '../../ui/Icon'
-import { confirmBox, toast } from '../../ui/store'
+import { FormBody } from '../../ui/FormBody'
+import { confirmBox, openModal, toast } from '../../ui/store'
 import { openTeacherEdit } from './TeacherEdit'
 import { openWishBatch, openWishSummary } from './WishTables'
 
 export function useRemind() {
   const d = useData()
   return async (ids: string[]) => {
+    const ok = await confirmBox({
+      title: '提醒填寫志願',
+      okText: '送出提醒',
+      msg: `會通知 ${ids.length} 位老師填寫志願：${ids.map(d.tName).join('、')}。`,
+    })
+    if (!ok) return
     const r = await run(api.post<{ count: number }>('/teachers/remind', { ids }))
     if (r) toast(`已提醒 ${ids.map(d.tName).join('、')} 填寫志願（老師端會收到通知）`)
   }
+}
+
+function EndForm({ end, onSave }: { end: string; onSave: (v: string) => Promise<boolean> }) {
+  const [v, setV] = useState(end)
+  return (
+    <FormBody disabled={!v} onSave={() => onSave(v)}>
+      <div className="fld">
+        <label htmlFor="wcEnd">截止日期：</label>
+        <input className="in" type="date" id="wcEnd" value={v} onChange={(e) => setV(e.target.value)} />
+      </div>
+      <p className="muted" style={{ marginBottom: 0 }}>
+        {v && v < ymd(new Date()) ? '這天已經過了，儲存後會停止收集。' : '到這天為止，老師都可以填寫和修改志願。'}
+      </p>
+    </FormBody>
+  )
 }
 
 export function WishCollect() {
@@ -27,9 +50,10 @@ export function WishCollect() {
   const on = d.collecting
   const save = async (end: string, open: boolean, msg: string) => {
     const r = await run(api.patch<{ settings: Settings }>('/teachers/wish-collect', { end, open }))
-    if (!r) return
+    if (!r) return false
     patch.settings(r.settings)
     toast(msg)
+    return true
   }
   const toggle = async () => {
     if (!on) {
@@ -59,20 +83,25 @@ export function WishCollect() {
         <div className="wcs">
           <b className="nw">{d.next?.id ?? '下一季'}志願</b>
           <span className={'pill ' + (on ? 'p-ok' : 'p-draft')}>{on ? '收集中' : '已截止'}</span>
-          <div className="fld">
-            <label htmlFor="wcEnd">截止日期 :</label>
-            <input
-              className="in"
-              type="date"
-              id="wcEnd"
-              value={wishEnd}
-              onChange={(e) => {
-                const v = e.target.value
-                if (!v) return
-                save(v, v >= ymd(new Date()), `已更新截止日期：${slash(v)}`)
-              }}
-            />
-          </div>
+          <span className="wce">
+            截止日期：<b className="nw">{slash(wishEnd)}</b>
+          </span>
+          <button
+            type="button"
+            className="btn sm ol2"
+            onClick={() =>
+              openModal({
+                title: '調整截止日期',
+                cls: 'sm',
+                raw: true,
+                body: (
+                  <EndForm end={wishEnd} onSave={(v) => save(v, v >= ymd(new Date()), `已更新截止日期：${slash(v)}`)} />
+                ),
+              })
+            }
+          >
+            <Icon n="pencil" /> 調整日期
+          </button>
           <button type="button" className={'btn sm ' + (on ? 'olo' : 'pri')} onClick={toggle}>
             {on ? '提前截止' : '重新開放'}
           </button>

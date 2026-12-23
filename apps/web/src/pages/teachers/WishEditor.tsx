@@ -43,14 +43,11 @@ export function WishSelect({
   i,
   onChange,
   label,
-  short,
 }: {
   wishes: string[]
   i: number
   onChange: (wishes: string[]) => void
   label: string
-  /** 表格裡用短一點的提示 */
-  short?: boolean
 }) {
   const locked = i > wishes.length
   const group = (name: string, items: readonly string[]) => (
@@ -79,7 +76,7 @@ export function WishSelect({
         if (r.msg) toast(r.msg)
       }}
     >
-      <option value="">{locked ? (short ? '—' : `請先選${WISH_NAMES[i - 1]}`) : '（未填）'}</option>
+      <option value="">{locked ? `請先選${WISH_NAMES[i - 1]}` : '（未填）'}</option>
       {group('語言課程', SUBJECTS)}
       {group('選修課程', ELECTIVES)}
     </select>

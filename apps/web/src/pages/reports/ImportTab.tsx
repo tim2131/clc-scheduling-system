@@ -6,7 +6,9 @@ import { api } from '../../lib/api'
 import { downloadXlsx, type Cell } from '../../lib/export'
 import { run, useData, usePatch, withTerm } from '../../state/data'
 import { Icon } from '../../ui/Icon'
-import { toast } from '../../ui/store'
+import { FormBody } from '../../ui/FormBody'
+import { openModal, toast } from '../../ui/store'
+import { FieldError } from '../common'
 import { checkRows, guess, importTypesOf, isPersonal, type ImportType } from './importTypes'
 
 interface Sheet {
@@ -43,6 +45,71 @@ export function ImportTab() {
   return (
     // 換類型或換季別時，整個流程重來
     <ImportFlow key={t.kind + d.term} t={t} types={types} onKind={setKind} />
+  )
+}
+
+/** 每個 Excel 欄位對到系統的哪個欄位；重複或缺必填欄位時不能存 */
+function MapForm({
+  t,
+  header,
+  first,
+  onSave,
+}: {
+  t: ImportType
+  header: string[]
+  first: string[]
+  onSave: (m: string[]) => void
+}) {
+  const [map, setMap] = useState(first)
+  const [err, setErr] = useState('')
+  const dup = (i: number) => !!map[i] && map.some((k, j) => j !== i && k === map[i])
+  const save = () => {
+    const miss = t.fields.filter((f) => f.required && !map.includes(f.key))
+    const e = map.some((_, i) => dup(i))
+      ? '有兩個欄位對到同一個系統欄位'
+      : miss.length
+        ? `還沒對應：${miss.map((f) => f.label).join('、')}`
+        : ''
+    setErr(e)
+    if (e) return false
+    onSave(map)
+    toast('欄位對映已更新')
+  }
+  return (
+    <FormBody onSave={save}>
+      <p className="muted" style={{ marginTop: 0 }}>
+        左邊是 Excel 的欄位，右邊選要匯入到系統的哪個欄位。
+      </p>
+      {header.map((h, i) =>
+        isPersonal(h) ? (
+          <div key={i} className="wrow">
+            <span>{h}</span>
+            <span className="muted">個資欄位，系統不保存</span>
+          </div>
+        ) : (
+          <div key={i} className="wrow">
+            <span>{h}</span>
+            <select
+              className={'in' + (dup(i) ? ' bad' : '')}
+              aria-label={h + ' 對映欄位'}
+              value={map[i]}
+              onChange={(e) => {
+                setMap(map.map((m, j) => (j === i ? e.target.value : m)))
+                setErr('')
+              }}
+            >
+              {t.fields.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label}
+                </option>
+              ))}
+              <option value="">（不匯入）</option>
+            </select>
+          </div>
+        ),
+      )}
+      <FieldError msg={err} />
+    </FormBody>
   )
 }
 
@@ -173,7 +240,25 @@ function ImportFlow({
           }}
         />
       </label>
-      <h3 style={{ marginTop: 26 }}>欄位對映</h3>
+      <div className="row hrow">
+        <h3>欄位對映</h3>
+        {!done && (
+          <button
+            type="button"
+            className="btn sm ol2 right"
+            onClick={() =>
+              openModal({
+                title: '修改欄位對映',
+                cls: 'mid',
+                raw: true,
+                body: <MapForm t={t} header={sheet.header} first={map} onSave={setMap} />,
+              })
+            }
+          >
+            <Icon n="pencil" /> 修改對映
+          </button>
+        )}
+      </div>
       <div className="scroll">
         <table className="tbl mapt">
           <thead>
@@ -191,21 +276,7 @@ function ImportFlow({
                   {isPersonal(h) ? (
                     <span className="muted">個資欄位，系統不保存</span>
                   ) : (
-                    <select
-                      className="in"
-                      style={{ height: 32, width: 280 }}
-                      aria-label={h + ' 對映欄位'}
-                      value={map[i]}
-                      disabled={!!done}
-                      onChange={(e) => setMap(map.map((m, j) => (j === i ? e.target.value : m)))}
-                    >
-                      {t.fields.map((f) => (
-                        <option key={f.key} value={f.key}>
-                          {f.label}
-                        </option>
-                      ))}
-                      <option value="">（不匯入）</option>
-                    </select>
+                    (t.fields.find((f) => f.key === map[i])?.label ?? <span className="muted">（不匯入）</span>)
                   )}
                 </td>
                 <td>

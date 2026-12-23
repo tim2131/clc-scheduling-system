@@ -17,9 +17,11 @@ import {
   type Term,
 } from '@sched/shared'
 import { api } from '../../lib/api'
+import { slash } from '../../lib/date'
 import { downloadCsv } from '../../lib/export'
 import { run, useData, usePatch } from '../../state/data'
 import { Icon } from '../../ui/Icon'
+import { FormBody } from '../../ui/FormBody'
 import { closeModal, confirmBox, openModal, toast } from '../../ui/store'
 import { Tabs } from '../../ui/Tabs'
 import { FieldError, Options, usePager } from '../common'
@@ -376,44 +378,83 @@ const RULES = [
   ['autoAssign', '續讀生確定續讀時自動分配下一季'],
 ] as const
 
+function TermForm({ t }: { t: Term }) {
+  const patch = usePatch()
+  const [v, setV] = useState({ start: t.start, end: t.end, weeks: t.weeks })
+  const [err, setErr] = useState('')
+  const set = (p: Partial<typeof v>) => {
+    setV({ ...v, ...p })
+    setErr('')
+  }
+  const save = async () => {
+    const e = !v.start
+      ? '請填開課日'
+      : !v.end
+        ? '請填結束日'
+        : v.end <= v.start
+          ? '結束日要晚於開課日'
+          : !(Number.isInteger(v.weeks) && v.weeks > 0 && v.weeks <= 20)
+            ? '週數要在 1–20 之間'
+            : ''
+    setErr(e)
+    if (e) return false
+    const r = await run(api.patch<{ terms: Term[] }>('/terms', { terms: [{ id: t.id, ...v }] }))
+    if (!r) return false
+    patch.terms(r.terms)
+    toast(`已儲存${t.id}的日期`)
+  }
+  const bad = err ? ' bad' : ''
+  return (
+    <FormBody onSave={save}>
+      <div className="fld">
+        <label htmlFor="tfStart">開課日：</label>
+        <input
+          className={'in' + bad}
+          type="date"
+          id="tfStart"
+          value={v.start}
+          onChange={(e) => set({ start: e.target.value })}
+        />
+      </div>
+      <div className="fld" style={{ marginTop: 14 }}>
+        <label htmlFor="tfEnd">結束日：</label>
+        <input
+          className={'in' + bad}
+          type="date"
+          id="tfEnd"
+          value={v.end}
+          onChange={(e) => set({ end: e.target.value })}
+        />
+      </div>
+      <div className="fld" style={{ marginTop: 14 }}>
+        <label htmlFor="tfWeeks">週數：</label>
+        <input
+          className={'in' + bad}
+          type="number"
+          id="tfWeeks"
+          min={1}
+          max={20}
+          value={v.weeks || ''}
+          onChange={(e) => set({ weeks: Number(e.target.value) })}
+        />
+        <FieldError msg={err} />
+      </div>
+    </FormBody>
+  )
+}
+
 /** 季別行事曆：日期有調整時在這裡改，行事曆、重複課程、衝堂檢查都會跟著更新 */
 function TermsTab() {
   const d = useData()
-  const patch = usePatch()
   // 過去的季別只留紀錄，不開放修改
   const rows = d.terms.filter((t) => t.program !== 'reg' || t.start >= d.base.start)
-  const [v, setV] = useState(() => Object.fromEntries(rows.map((t) => [t.id, t])))
-  const [err, setErr] = useState<Record<string, string>>({})
-  const [busy, setBusy] = useState(false)
-  const set = (id: string, p: Partial<Term>) => {
-    setV({ ...v, [id]: { ...v[id]!, ...p } })
-    setErr({ ...err, [id]: '' })
-  }
-  const save = async () => {
-    const list = rows.map((t) => v[t.id]!).map(({ id, start, end, weeks }) => ({ id, start, end, weeks }))
-    const e: Record<string, string> = {}
-    for (const t of list) {
-      if (!t.start) e[t.id] = '請填開課日'
-      else if (!t.end) e[t.id] = '請填結束日'
-      else if (t.end <= t.start) e[t.id] = '結束日要晚於開課日'
-      else if (!(Number.isInteger(t.weeks) && t.weeks > 0 && t.weeks <= 20)) e[t.id] = '週數要在 1–20 之間'
-    }
-    setErr(e)
-    if (Object.keys(e).length) return toast('有日期需要修正')
-    setBusy(true)
-    const r = await run(api.patch<{ terms: Term[] }>('/terms', { terms: list }))
-    setBusy(false)
-    if (!r) return
-    patch.terms(r.terms)
-    toast('季別行事曆已儲存')
-  }
   return (
     <>
       <p className="muted" style={{ margin: '0 0 14px' }}>
-        日期有調整時在這裡修改，行事曆、重複課程與衝堂檢查都會跟著更新。
+        日期有調整時按「編輯」修改，行事曆、重複課程與衝堂檢查都會跟著更新。
       </p>
       <div className="scroll">
-        <table className="tbl z seatb">
+        <table className="tbl z nw">
           <thead>
             <tr>
               <th>季別</th>
@@ -421,63 +462,39 @@ function TermsTab() {
               <th>開課日</th>
               <th>結束日</th>
               <th>週數</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((t) => {
-              const x = v[t.id]!
-              const bad = err[t.id] ? ' bad' : ''
-              return (
-                <tr key={t.id}>
-                  <td>
-                    <b>{t.id}</b>
-                    {t.id === d.base.id && (
-                      <span className="pill p-ok" style={{ fontSize: 12, marginLeft: 6 }}>
-                        本季
-                      </span>
-                    )}
-                    <FieldError msg={err[t.id]} />
-                  </td>
-                  <td>{PROGRAMS[t.program].label}</td>
-                  <td>
-                    <input
-                      className={'in' + bad}
-                      type="date"
-                      value={x.start}
-                      aria-label={t.id + ' 開課日'}
-                      onChange={(e) => set(t.id, { start: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      className={'in' + bad}
-                      type="date"
-                      value={x.end}
-                      aria-label={t.id + ' 結束日'}
-                      onChange={(e) => set(t.id, { end: e.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      className={'in' + bad}
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={x.weeks || ''}
-                      aria-label={t.id + ' 週數'}
-                      onChange={(e) => set(t.id, { weeks: Number(e.target.value) })}
-                    />
-                  </td>
-                </tr>
-              )
-            })}
+            {rows.map((t) => (
+              <tr key={t.id}>
+                <td>
+                  <b>{t.id}</b>
+                  {t.id === d.base.id && (
+                    <span className="pill p-ok" style={{ fontSize: 12, marginLeft: 6 }}>
+                      本季
+                    </span>
+                  )}
+                </td>
+                <td>{PROGRAMS[t.program].label}</td>
+                <td>{slash(t.start)}</td>
+                <td>{slash(t.end)}</td>
+                <td>{t.weeks} 週</td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn xs vw"
+                    onClick={() =>
+                      openModal({ title: `編輯${t.id}日期`, cls: 'sm', raw: true, body: <TermForm t={t} /> })
+                    }
+                  >
+                    <Icon n="pencil" /> 編輯
+                  </button>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
-      </div>
-      <div className="row" style={{ justifyContent: 'center', marginTop: 20 }}>
-        <button type="button" className="btn big pri" id="seaSv" disabled={busy} onClick={save}>
-          <Icon n="save" /> {busy ? '儲存中…' : '儲存季別行事曆'}
-        </button>
       </div>
     </>
   )
@@ -487,6 +504,7 @@ function RuleTab() {
   const d = useData()
   const patch = usePatch()
   const [sort, setSort] = useState(d.settings.sort)
+  const [rules, setRules] = useState(() => ({ regradeGap: d.settings.regradeGap, autoAssign: d.settings.autoAssign }))
   return (
     <div className="grid2">
       <div className="box">
@@ -562,18 +580,26 @@ function RuleTab() {
             <label key={k} className="cb">
               <input
                 type="checkbox"
-                checked={d.settings[k]}
-                onChange={async (e) => {
-                  const r = await run(api.patch<{ settings: Settings }>('/settings', { [k]: e.target.checked }))
-                  if (!r) return
-                  patch.settings(r.settings)
-                  toast('設定已儲存')
-                }}
+                checked={rules[k]}
+                onChange={(e) => setRules({ ...rules, [k]: e.target.checked })}
               />
               {label}
             </label>
           ))}
         </div>
+        <button
+          type="button"
+          className="btn sm pri"
+          style={{ marginTop: 14 }}
+          onClick={async () => {
+            const r = await run(api.patch<{ settings: Settings }>('/settings', rules))
+            if (!r) return
+            patch.settings(r.settings)
+            toast('升級規則已儲存')
+          }}
+        >
+          <Icon n="save" /> 儲存升級規則
+        </button>
       </div>
       <div className="box">
         <h3>編號時段</h3>

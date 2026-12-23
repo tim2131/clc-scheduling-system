@@ -261,16 +261,20 @@ export default function RoomsPage() {
       : null
 
   const toggle = async (r: Room) => {
-    const next = r.st === '停用' ? '正常' : '停用'
-    if (next === '停用' && cur.some((c) => c.room === r.id)) {
-      const ok = await confirmBox({
-        title: '停用教室',
-        okText: '確認停用',
-        msg: `${r.name} 本季仍有排課，停用後排課時不會再出現，既有課程不受影響。`,
-      })
-      if (!ok) return
-    }
-    const res = await run(api.patch<{ room: Room }>('/rooms/' + r.id, { st: next }))
+    const next = r.st === '停用' ? '啟用' : '停用'
+    const used = cur.some((c) => c.room === r.id)
+    const ok = await confirmBox({
+      title: next + '教室',
+      okText: next === '停用' ? '確認停用' : '確認啟用',
+      msg:
+        next === '停用'
+          ? used
+            ? `${r.name} 本季仍有排課，停用後排課時不會再出現，既有課程不受影響。`
+            : `${r.name} 停用後，排課時不會再出現。`
+          : `${r.name} 啟用後，排課時可以再選這間教室。`,
+    })
+    if (!ok) return
+    const res = await run(api.patch<{ room: Room }>('/rooms/' + r.id, { st: next === '停用' ? '停用' : '正常' }))
     if (!res) return
     patch.room(res.room)
     toast(r.name + ' 已' + (next === '停用' ? '停用' : '啟用'))

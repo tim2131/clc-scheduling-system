@@ -129,14 +129,16 @@ export default function CalendarPage() {
   }
   const rangeLabel = () => {
     const a = anchor
+    // 手機寬度有限，週、日檢視省略年份
+    const y = (x: Date) => (phone ? '' : `${x.getFullYear()} 年 `)
     if (view === 'month') return `${a.getFullYear()} 年 ${a.getMonth() + 1} 月`
-    if (view === 'day') return `${a.getFullYear()} 年 ${a.getMonth() + 1} 月 ${a.getDate()} 日（${DAYS[wdOf(a) - 1]}）`
+    if (view === 'day') return `${y(a)}${a.getMonth() + 1} 月 ${a.getDate()} 日（${DAYS[wdOf(a) - 1]}）`
     const m = monOf(a)
     const e = dAdd(m, 6)
     const wk = weekNo(ymd(m), d.cur.start)
     return (
       <>
-        {`${m.getFullYear()} 年 ${m.getMonth() + 1} 月 ${m.getDate()} 日 – ${e.getMonth() === m.getMonth() ? '' : e.getMonth() + 1 + ' 月 '}${e.getDate()} 日`}
+        {`${y(m)}${m.getMonth() + 1} 月 ${m.getDate()} 日 – ${e.getMonth() === m.getMonth() ? '' : e.getMonth() + 1 + ' 月 '}${e.getDate()} 日`}
         {wk >= 1 && m <= parseYmd(d.cur.end) && <small>第 {wk} 週</small>}
       </>
     )
@@ -291,35 +293,68 @@ export default function CalendarPage() {
           </div>
         </div>
       </div>
-      {view !== 'list' && (
-        <div className="gnav noprint">
-          <button type="button" className="btn sm ol" onClick={() => setAnchor(scheduleToday(d.cur))}>
-            今天
+      <div className="gnav noprint">
+        {view === 'list' ? (
+          <h3 className="grange">共 {list.length} 堂課</h3>
+        ) : (
+          <>
+            <button type="button" className="btn sm ol" onClick={() => setAnchor(scheduleToday(d.cur))}>
+              今天
+            </button>
+            <button
+              type="button"
+              className="gar"
+              aria-label={'上一' + unit}
+              onClick={() => shift(-1)}
+              dangerouslySetInnerHTML={{ __html: ICONS.chev }}
+            />
+            <button
+              type="button"
+              className="gar nx"
+              aria-label={'下一' + unit}
+              onClick={() => shift(1)}
+              dangerouslySetInnerHTML={{ __html: ICONS.chev }}
+            />
+            <h3 className="grange">{rangeLabel()}</h3>
+          </>
+        )}
+        <div className="gacts">
+          <button type="button" className="btn tb ok" onClick={() => nav('/builder')}>
+            <Icon n="plus" /> 新增課程
           </button>
           <button
             type="button"
-            className="gar"
-            aria-label={'上一' + unit}
-            onClick={() => shift(-1)}
-            dangerouslySetInnerHTML={{ __html: ICONS.chev }}
-          />
+            className="btn tb ol2 ic"
+            aria-label="一鍵列印"
+            onClick={() => openExportPreview(modeName, '列印', list, mode)}
+          >
+            <Icon n="print" /> <span>一鍵列印</span>
+          </button>
           <button
             type="button"
-            className="gar nx"
-            aria-label={'下一' + unit}
-            onClick={() => shift(1)}
-            dangerouslySetInnerHTML={{ __html: ICONS.chev }}
-          />
-          <h3 className="grange">{rangeLabel()}</h3>
-          <span className="ghint">
-            {view === 'month'
-              ? '點日期可切換到日檢視'
-              : phone
-                ? '點課程可以換時間、換老師或教室；點空白時段可新增課程'
-                : '按住課程拖曳可改時段・拖曳下緣可調整時數・點空白時段可新增課程'}
-          </span>
+            className="btn tb ol2 ic"
+            aria-label="匯出 Excel／PDF"
+            onClick={() => openExportPreview(modeName, 'Excel', list, mode)}
+          >
+            <Icon n="export" /> <span>匯出 Excel／PDF</span>
+          </button>
         </div>
-      )}
+        {view !== 'list' && (
+          <p className="ghint">
+            {view === 'month' ? (
+              '點日期可切換到日檢視'
+            ) : phone ? (
+              '點課程可以換時間、換老師或教室；點空白時段可新增課程'
+            ) : (
+              <>
+                <span>按住課程拖曳可改時段・</span>
+                <span className="wideonly">拖曳下緣可調整時數・</span>
+                <span>點空白時段可新增課程</span>
+              </>
+            )}
+          </p>
+        )}
+      </div>
       {phone && view === 'day' && (
         <div className="dstrip" role="group" aria-label="選擇日期">
           {[0, 1, 2, 3, 4, 5, 6].map((i) => {
@@ -361,44 +396,22 @@ export default function CalendarPage() {
           )}
           {view === 'list' && <ListView list={list} d={d} />}
         </div>
-        <div className="calfoot noprint">
-          <div className="cf-l">
-            <button type="button" className="btn tb ok" onClick={() => nav('/builder')}>
-              <Icon n="plus" /> 新增課程
-            </button>
-            <button
-              type="button"
-              className="btn tb ol2"
-              onClick={() => openExportPreview(modeName, '列印', list, mode)}
-            >
-              <Icon n="print" /> 一鍵列印
-            </button>
-            <button
-              type="button"
-              className="btn tb ol2"
-              onClick={() => openExportPreview(modeName, 'Excel', list, mode)}
-            >
-              <Icon n="export" /> 匯出 Excel／PDF
-            </button>
-          </div>
-          <div className="cf-c">
-            <button
-              type="button"
-              className="btn big pri"
-              onClick={() => {
-                const n = d.openConflicts.length
-                const ign = d.conflicts.length - n
-                if (n) openConflicts('衝堂提醒', `仍有 ${n} 筆衝突未處理：`)
-                else toast(ign ? `排課資料已儲存，${ign} 筆衝突已忽略` : '排課資料已儲存，目前無衝突')
-              }}
-            >
-              <Icon n="save" /> 儲存並檢核
-            </button>
-            <button type="button" className="btn big grey" onClick={() => nav('/dashboard')}>
-              <Icon n="undo" /> 返回總覽
-            </button>
-          </div>
-          <div className="cf-r" />
+        <div className="calend noprint">
+          <button
+            type="button"
+            className="btn big pri"
+            onClick={() => {
+              const n = d.openConflicts.length
+              const ign = d.conflicts.length - n
+              if (n) openConflicts('衝堂提醒', `仍有 ${n} 筆衝突未處理：`)
+              else toast(ign ? `排課資料已儲存，${ign} 筆衝突已忽略` : '排課資料已儲存，目前無衝突')
+            }}
+          >
+            <Icon n="save" /> 儲存並檢核
+          </button>
+          <button type="button" className="btn big grey" onClick={() => nav('/dashboard')}>
+            <Icon n="undo" /> 返回總覽
+          </button>
         </div>
       </div>
       {pop && popCourse && (

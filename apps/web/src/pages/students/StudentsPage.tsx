@@ -1,11 +1,19 @@
 // 學生管理：學生名單與判定、時段意願與開班、學生換時段申請；遊學團另外以團為單位顯示
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { LEVELS, NATIONALITIES, STUDENT_SORTS, STUDENT_TYPES, type Student, type StudentType } from '@sched/shared'
+import {
+  levelName,
+  LEVELS,
+  NATIONALITIES,
+  STUDENT_SORTS,
+  STUDENT_TYPES,
+  type Student,
+  type StudentType,
+} from '@sched/shared'
 import { api } from '../../lib/api'
 import { run, useData, usePatch, withTerm } from '../../state/data'
 import { Icon } from '../../ui/Icon'
-import { toast } from '../../ui/store'
+import { confirmBox, toast } from '../../ui/store'
 import { Tabs } from '../../ui/Tabs'
 import { PER, useListView } from '../../ui/ViewSwitch'
 import { openNotesModal } from '../builder/BuilderModals'
@@ -99,6 +107,12 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
   }
   const sync = async (s: Student) => {
     if (!hasLevel(s.level)) return toast(`${s.zh} 還沒判定級數，判定後才能同步`)
+    const ok = await confirmBox({
+      title: '同步判定結果',
+      okText: '確認同步',
+      msg: `將 ${s.zh}（${levelName(s.level)}）的判定結果同步至系統。`,
+    })
+    if (!ok) return
     const r = await post('/students/sync', { ids: [s.id] })
     if (!r) return
     patch.students(r.students)

@@ -88,11 +88,23 @@ a.nt {
   color: inherit;
   text-decoration: none;
 }
-/* 平板：週行事曆、教師課表直接排滿寬度（不用左右滑）；手機維持可左右滑或改看日檢視 */
+/* 平板：教師課表直接排滿寬度（不用左右滑） */
 @media (min-width: 761px) and (max-width: 1099px) {
-  .calwrap .cal,
-  .calwrap .gcal {
+  .calwrap .cal {
     min-width: 0;
+  }
+}
+/* 平板、手機左右滑時，左邊的時間欄固定不動 */
+@media (max-width: 1099px) {
+  .gcal .gcorner,
+  .gcal .ggut {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+    background: #fff;
+  }
+  .gcal .gcorner {
+    background: #fafbfc;
   }
 }
 
@@ -445,4 +457,408 @@ html.dz .selbar {
 }
 .ltbl .btn.xs {
   min-width: 0;
+}
+
+/* 週末沒課：收成右邊一條，點一下展開；展開後右上角可以再收起來 */
+.gcal {
+  --wk: 40px;
+  position: relative;
+}
+.gcal.wkoff {
+  --fold: var(--wk);
+  padding-right: var(--wk);
+}
+.gwk {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #5d6b75;
+  font: inherit;
+  cursor: pointer;
+}
+.gwk .i {
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+}
+.gwk:hover {
+  background: #e6f0f0;
+  color: var(--teal);
+}
+.gwk:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -2px;
+}
+.wkoff > .gwk {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--wk);
+  height: auto;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 18px;
+  padding-top: 22px;
+  border-left: 1px solid #dfe4e7;
+  border-radius: 0;
+  background: #f6f8f9;
+}
+.wkoff > .gwk:hover {
+  background: #e6f0f0;
+}
+.wkoff > .gwk .i {
+  transform: rotate(90deg);
+}
+.wkoff > .gwk.today .i {
+  color: var(--or);
+}
+.gwk span {
+  writing-mode: vertical-rl;
+  font-size: 13px;
+  letter-spacing: 3px;
+  white-space: nowrap;
+}
+html:lang(en) .gwk span {
+  letter-spacing: 0.3px;
+}
+html.dz .gwk span {
+  font-size: 16px;
+}
+@media (max-width: 1099px) {
+  .gcal:not(.wkoff) > .gwk {
+    top: 4px;
+    right: 0;
+    width: 24px;
+    height: 44px;
+  }
+}
+@media print {
+  .gcal.wkoff {
+    padding-right: 0;
+  }
+}
+
+/* 行事曆工具列：左邊切換日期、右邊新增／列印／匯出，提示放在下一行 */
+.gnav > .gacts {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+.gacts .btn.tb {
+  padding: 0 16px;
+  white-space: nowrap;
+}
+.gnav > .ghint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.ghint span {
+  display: inline-block;
+}
+.calend {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  margin-top: 36px;
+}
+/* 平板：第一排換日期，第二排左邊提示、右邊按鈕 */
+@media (min-width: 761px) and (max-width: 1099px) {
+  .gnav > .ghint {
+    order: 1;
+    flex: 1 1 200px;
+  }
+  .ghint .wideonly {
+    display: none;
+  }
+  .gnav > .gacts {
+    order: 2;
+  }
+  .gnav > .grange {
+    flex: 1 1 calc(100% - 260px);
+  }
+}
+/* 手機：第一排「上一週　日期　下一週」，第二排今天、新增、列印、匯出 */
+@media (max-width: 760px) {
+  .gnav > .gar:not(.nx) {
+    order: 1;
+  }
+  .gnav > .grange {
+    order: 2;
+    flex: 1 1 calc(100% - 110px);
+    justify-content: center;
+    font-size: 17px;
+    white-space: nowrap;
+  }
+  .gnav > .gar.nx {
+    order: 3;
+  }
+  .gnav > .btn {
+    order: 4;
+    height: 44px;
+    padding: 0 14px;
+  }
+  html:lang(en) .calp .calhead .ch-tools select.in {
+    font-size: 14px;
+  }
+  .gnav > .gacts {
+    order: 5;
+    flex: 1;
+    gap: 8px;
+    margin: 0;
+  }
+  .gacts .btn.tb {
+    height: 44px;
+  }
+  .gacts .btn.ok {
+    flex: 1;
+    padding: 0 8px;
+  }
+  .gacts .btn.ic {
+    width: 44px;
+    padding: 0;
+  }
+  .gacts .btn.ic span:not(.i) {
+    display: none;
+  }
+  .calend {
+    gap: 12px;
+  }
+  .calend .btn.big {
+    flex: 1;
+    min-width: 0;
+    padding: 0 10px;
+  }
+}
+
+/* 表格只顯示資料：要改就按「操作」開視窗。以下是編輯視窗共用的樣式 */
+.hrow {
+  margin: 26px 0 12px;
+}
+.hrow > h3 {
+  margin: 0;
+}
+.pick1 label {
+  position: relative;
+  padding: 0 6px;
+}
+.pick1 label > em {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 20px;
+  background: var(--teal);
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.pick1.wide {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+html.dz .pick1 label > em {
+  top: -13px;
+  font-size: 14px;
+}
+html.dz .pick1.wide {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+#mask .mb > h3 + .pick1 {
+  margin-top: 20px;
+}
+.lvwhy {
+  margin-top: 20px;
+}
+.lvwhy p {
+  margin: 0 0 8px;
+}
+td.cfx {
+  color: var(--red);
+  font-weight: 700;
+}
+.wce {
+  white-space: nowrap;
+}
+/* 志願序批次編輯：左邊老師名單、右邊志願 */
+.wbat {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+}
+.wbl {
+  display: grid;
+  gap: 4px;
+  max-height: 460px;
+  overflow-y: auto;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+}
+.wbl button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wbl button:hover {
+  background: #eef4f4;
+}
+.wbl button.on {
+  background: var(--teal-t, #e3efee);
+  color: #1c555d;
+}
+.wbl small {
+  color: var(--mut);
+  font-size: 13px;
+}
+.wbl small.no {
+  color: #8a5a08;
+}
+.wbl small.md {
+  color: var(--or);
+  font-weight: 700;
+}
+.wbf > .row {
+  margin-bottom: 14px;
+}
+.wbf > .row h3 {
+  margin: 0;
+}
+html.dz .wbat {
+  grid-template-columns: 240px minmax(0, 1fr);
+}
+html.dz .wbl {
+  max-height: 560px;
+}
+html.dz .wbl small {
+  font-size: 15px;
+}
+@media (max-width: 760px) {
+  .wbat {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  /* 視窗底部按鈕：手機一排一顆，字不會擠 */
+  #mask .mf:has(> .btn:nth-child(3)) .btn.big {
+    width: 100%;
+  }
+}
+
+.pdc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.pdc > * {
+  white-space: nowrap;
+}
+/* 判定視窗：學生、成績、歷程集中在上半部，不用捲動就能判定 */
+.gst {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+.gst > b {
+  font-size: 20px;
+}
+.gst > span {
+  color: var(--mut);
+}
+.gts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.gts > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 6px;
+  border-radius: 10px;
+  background: #f3f6f7;
+  text-align: center;
+}
+.gts b {
+  font-size: 24px;
+  line-height: 1.3;
+}
+.gts span,
+.gts small {
+  color: #5d6b75;
+  font-size: 14px;
+}
+.ghs {
+  margin: 0 0 8px;
+}
+.ghs .nb + .nb {
+  margin-left: 12px;
+}
+html.dz .gst > b {
+  font-size: 26px;
+}
+html.dz .gts b {
+  font-size: 30px;
+}
+html.dz .gts span,
+html.dz .gts small {
+  font-size: 17px;
+}
+/* 視窗開著時，提示改到上方，不會蓋住視窗的按鈕 */
+body:has(#mask) :is(.gsnack, .toast) {
+  top: 6px;
+  bottom: auto;
+}
+@media (max-width: 760px) {
+  .pick1.wide {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 8px;
+  }
+  .pick1.wide label {
+    gap: 5px;
+    padding: 0 4px;
+    font-size: 14px;
+  }
+  .gts {
+    gap: 8px;
+  }
+}
+html:lang(en) .wbat {
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+html.dz:lang(en) .wbat {
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+html:lang(en) .ghs > span:first-child {
+  margin-right: 0.35em;
+}
+@media (max-width: 760px) {
+  html:lang(en) .wbat {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
