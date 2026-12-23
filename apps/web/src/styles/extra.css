@@ -459,95 +459,68 @@ html.dz .selbar {
   min-width: 0;
 }
 
-/* 週末沒課：收成右邊一條，點一下展開；展開後右上角可以再收起來 */
-.gcal {
-  --wk: 40px;
-  position: relative;
-}
-.gcal.wkoff {
-  --fold: var(--wk);
-  padding-right: var(--wk);
-}
-.gwk {
-  position: absolute;
-  z-index: 3;
-  top: 8px;
-  right: 6px;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  display: flex;
+/* 「顯示週末」開關：開著是綠底、關著是灰底，再按一次就收起來 */
+.wktog {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: #5d6b75;
-  font: inherit;
+  gap: 8px;
+  margin: 0 0 0 6px;
+  color: #45535d;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
-.gwk .i {
-  width: 14px;
-  height: 14px;
-  transform: rotate(-90deg);
+#main .wktog input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border: 0;
+  border-radius: 22px;
+  background: #aeb9c0;
+  cursor: pointer;
+  transition: background 0.15s;
 }
-.gwk:hover {
-  background: #e6f0f0;
-  color: var(--teal);
+#main .wktog input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  inset: 3px auto auto 3px;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transform: none;
+  transition: transform 0.15s;
 }
-.gwk:focus-visible {
-  outline: 2px solid var(--teal);
-  outline-offset: -2px;
+#main .wktog input[type='checkbox']:checked {
+  background: var(--teal);
 }
-.wkoff > .gwk {
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: var(--wk);
-  height: auto;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 18px;
-  padding-top: 22px;
-  border-left: 1px solid #dfe4e7;
-  border-radius: 0;
-  background: #f6f8f9;
+#main .wktog input[type='checkbox']:checked::after {
+  transform: translateX(16px);
 }
-.wkoff > .gwk:hover {
-  background: #e6f0f0;
+#main .wktog input[type='checkbox']:focus-visible {
+  outline: 3px solid #9cc7c9;
+  outline-offset: 1px;
 }
-.wkoff > .gwk .i {
-  transform: rotate(90deg);
+html.dz .wktog {
+  font-size: 17px;
 }
-.wkoff > .gwk.today .i {
-  color: var(--or);
+html.dz #main .wktog input[type='checkbox'] {
+  width: 46px;
+  height: 26px;
 }
-.gwk span {
-  writing-mode: vertical-rl;
-  font-size: 13px;
-  letter-spacing: 3px;
-  white-space: nowrap;
+html.dz #main .wktog input[type='checkbox']::after {
+  width: 20px;
+  height: 20px;
 }
-html:lang(en) .gwk span {
-  letter-spacing: 0.3px;
+html.dz #main .wktog input[type='checkbox']:checked::after {
+  transform: translateX(20px);
 }
-html.dz .gwk span {
-  font-size: 16px;
-}
-@media (max-width: 1099px) {
-  .gcal:not(.wkoff) > .gwk {
-    top: 4px;
-    right: 0;
-    width: 24px;
-    height: 44px;
-  }
-}
-@media print {
-  .gcal.wkoff {
-    padding-right: 0;
-  }
-}
-
 /* 行事曆工具列：左邊切換日期、右邊新增／列印／匯出，提示放在下一行 */
 .gnav > .gacts {
   display: flex;
@@ -573,6 +546,11 @@ html.dz .gwk span {
 }
 /* 平板：第一排換日期，第二排左邊提示、右邊按鈕 */
 @media (min-width: 761px) and (max-width: 1099px) {
+  .gnav:not(.mini)::after {
+    content: '';
+    flex-basis: 100%;
+    margin-top: -10px;
+  }
   .gnav > .ghint {
     order: 1;
     flex: 1 1 200px;
@@ -583,8 +561,8 @@ html.dz .gwk span {
   .gnav > .gacts {
     order: 2;
   }
-  .gnav > .grange {
-    flex: 1 1 calc(100% - 260px);
+  .gnav > .wktog {
+    margin-left: auto;
   }
 }
 /* 手機：第一排「上一週　日期　下一週」，第二排今天、新增、列印、匯出 */
@@ -609,6 +587,12 @@ html.dz .gwk span {
   }
   html:lang(en) .calp .calhead .ch-tools select.in {
     font-size: 14px;
+  }
+  .gnav > .wktog {
+    order: 6;
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    margin: 0;
   }
   .gnav > .gacts {
     order: 5;
@@ -860,5 +844,10 @@ html:lang(en) .ghs > span:first-child {
 @media (max-width: 760px) {
   html:lang(en) .wbat {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .gnav.mini {
+    padding: 0;
   }
 }

@@ -1,9 +1,8 @@
 // 週／日格線、月曆、列表：行事曆頁和老師的「我的課表」共用
-import { useState, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import { DAYS, daysName, heat, hs, NO_LEVEL, occursOn, overCap, slotsOf, timeRange, type Course } from '@sched/shared'
 import { ymd } from '../../lib/date'
 import type { Data } from '../../state/data'
-import { Icon } from '../../ui/Icon'
 import { openCourseView } from './CourseView'
 import { dAdd, GC, gLayout, md, monOf, sameD, wdOf } from './calendarUtil'
 
@@ -55,29 +54,6 @@ function GEvent({ c, k, n, drag, d }: { c: Course; k: number; n: number; drag: b
   )
 }
 
-const WEEKEND = 'cal-weekend'
-const readWeekend = () => {
-  try {
-    return localStorage.getItem(WEEKEND) === 'open'
-  } catch {
-    return false
-  }
-}
-
-/** 週末沒課時收成右邊一條（點一下展開），空間讓給平日；有課就一定顯示 */
-function useWeekend() {
-  const [open, setOpen] = useState(readWeekend)
-  const toggle = () => {
-    setOpen(!open)
-    try {
-      localStorage.setItem(WEEKEND, open ? 'closed' : 'open')
-    } catch {
-      /* 無痕模式不能存，這次有效就好 */
-    }
-  }
-  return [open, toggle] as const
-}
-
 export function GGrid({
   list,
   dates,
@@ -98,8 +74,7 @@ export function GGrid({
   const H = (GC.H1 - GC.H0) * GC.RH
   const now = new Date()
   const nowH = now.getHours() + now.getMinutes() / 60
-  const [wkOpen, toggleWk] = useWeekend()
-  const all = dates.map((dt) => {
+  const cols = dates.map((dt) => {
     const day = ymd(dt)
     const lay = gLayout(list.filter((c) => occursOn(c, day, d.cur)))
     const most = Math.max(0, ...lay.map((o) => o.n))
@@ -112,30 +87,13 @@ export function GGrid({
       w: most >= 4 ? 2.6 : most === 3 ? 2 : most === 2 ? 1.4 : 1,
     }
   })
-  // 一週檢視、而且週六日都沒課：可以收起來
-  const idle = all.length === 7 && all.slice(5).every((c) => !c.lay.length)
-  const folded = idle && !wkOpen
-  const cols = folded ? all.slice(0, 5) : all
   const vars = {
-    '--n': cols.length,
+    '--n': dates.length,
     '--gc': cols.map((c) => `minmax(0,${c.w}fr)`).join(' '),
     '--wt': cols.reduce((a, c) => a + c.w, 0).toFixed(2),
   } as CSSProperties
   return (
-    <div className={'gcal' + (folded ? ' wkoff' : '')} style={vars}>
-      {idle && (
-        <button
-          type="button"
-          className={'gwk noprint' + (folded && all.slice(5).some((c) => sameD(c.dt, now)) ? ' today' : '')}
-          aria-expanded={!folded}
-          aria-label={folded ? '展開週末' : '收合週末'}
-          title={folded ? '展開週末' : '收合週末'}
-          onClick={toggleWk}
-        >
-          <Icon n="chev" />
-          {folded && <span>週末沒有課</span>}
-        </button>
-      )}
+    <div className="gcal" style={vars}>
       <div className="gh">
         <div className="gcorner">時段</div>
         {cols.map(({ dt, wd }) => (

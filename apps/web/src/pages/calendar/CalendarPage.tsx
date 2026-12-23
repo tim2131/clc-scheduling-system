@@ -30,6 +30,7 @@ import { GGrid, GMonth, ListView } from './CalendarGrid'
 import { dAdd, monOf, wdOf } from './calendarUtil'
 import { openCourseView, openExportPreview } from './CourseView'
 import { QuickView } from './QuickView'
+import { useWeek } from './useWeek'
 import { useCalendarDrag, type MoveTarget } from './useCalendarDrag'
 
 type View = 'month' | 'week' | 'day' | 'list'
@@ -109,6 +110,8 @@ export default function CalendarPage() {
     mode,
     filter,
   )
+
+  const week = useWeek(list, monOf(anchor), d)
 
   // 有還沒處理的衝堂時主動提醒
   useEffect(() => {
@@ -316,6 +319,7 @@ export default function CalendarPage() {
               dangerouslySetInnerHTML={{ __html: ICONS.chev }}
             />
             <h3 className="grange">{rangeLabel()}</h3>
+            {view === 'week' && week.toggle}
           </>
         )}
         <div className="gacts">
@@ -376,7 +380,7 @@ export default function CalendarPage() {
           {(view === 'week' || view === 'day') && (
             <GGrid
               list={list}
-              dates={view === 'day' ? [anchor] : [0, 1, 2, 3, 4, 5, 6].map((i) => dAdd(monOf(anchor), i))}
+              dates={view === 'day' ? [anchor] : week.dates}
               drag
               d={d}
               onSlot={(day, start) => nav(`/builder?day=${day}&start=${start}`)}

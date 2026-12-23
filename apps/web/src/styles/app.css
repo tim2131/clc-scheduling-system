@@ -3718,8 +3718,7 @@ html.navopen body {
   overflow: clip;
   background: #fff;
   --day: 90px;
-  --fold: 0px;
-  min-width: calc(var(--gut) + var(--wt) * var(--day) + var(--fold));
+  min-width: calc(var(--gut) + var(--wt) * var(--day));
 }
 .gh {
   display: grid;

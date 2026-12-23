@@ -9,6 +9,7 @@ import { useData } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { NoticeList } from '../../ui/NoticeList'
 import { GGrid } from '../calendar/CalendarGrid'
+import { useWeek } from '../calendar/useWeek'
 import { dAdd, md, monOf } from '../calendar/calendarUtil'
 import { openCourseView, openExportPreview } from '../calendar/CourseView'
 import { Panel } from '../common'
@@ -28,13 +29,14 @@ export default function MinePage() {
     setMon(monOf(scheduleToday(d.cur)))
   }, [d.term, d.cur])
   const me = d.tById(d.me.teacherId ?? '')
+  const list = d.list.filter((c) => c.teacher === me?.id)
+  const week = useWeek(list, mon, d)
   if (!me)
     return (
       <Panel title="[我的課表]">
         <p>這個帳號沒有連結教師資料，請聯絡管理者。</p>
       </Panel>
     )
-  const list = d.list.filter((c) => c.teacher === me.id)
   const st = d.tState(me)
   const arrow = (n: number, label: string) => (
     <button
@@ -89,6 +91,7 @@ export default function MinePage() {
             {mon.getFullYear()} 年 {md(mon)} – {md(dAdd(mon, 6))}
           </h3>
           {arrow(1, '下一週')}
+          {week.toggle}
         </div>
         <p className="small muted swipe">
           <Icon n="arrow" /> 週視圖可左右滑動
@@ -104,7 +107,7 @@ export default function MinePage() {
             if (ev && ev.dataset.c) openCourseView(ev.dataset.c)
           }}
         >
-          <GGrid list={list} dates={[0, 1, 2, 3, 4, 5, 6].map((i) => dAdd(mon, i))} drag={false} d={d} />
+          <GGrid list={list} dates={week.dates} drag={false} d={d} />
         </div>
       </Panel>
       <NoticeList list={d.notices} onSeen={seen} />
