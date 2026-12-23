@@ -5,6 +5,7 @@ import { q, type Db, type Row } from '../db/pool'
 export const toRequest = (r: Row): StudentRequest => ({
   id: Number(r.id),
   student: r.student_id as string,
+  term: r.term_id as string,
   zh: (r.zh as string) ?? '',
   en: (r.en as string) ?? '',
   from: r.from_code as string,

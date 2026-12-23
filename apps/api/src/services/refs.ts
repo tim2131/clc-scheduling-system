@@ -23,3 +23,17 @@ export async function assertRefs(
   await check('rooms', refs.rooms, '教室')
   await check('students', refs.students, '學生')
 }
+
+/** 學生必須報名了這一季，才能排進這一季的班 */
+export async function assertEnrolled(db: Db, sbx: string, term: string, students: string[]) {
+  const uniq = [...new Set(students)]
+  if (!uniq.length) return
+  const rows = await q<{ id: string }>(
+    db,
+    'SELECT student_id AS id FROM enrollments WHERE sandbox_id = ? AND term_id = ? AND student_id IN (?)',
+    [sbx, term, uniq],
+  )
+  const found = new Set(rows.map((r) => r.id))
+  const missing = uniq.filter((x) => !found.has(x))
+  if (missing.length) throw badRequest(`這些學生沒有報名${term}：${missing.slice(0, 5).join('、')}`)
+}

@@ -1,23 +1,30 @@
 // 卡片拖曳：滑鼠移動 6px 開始、觸控長按 250ms 開始（避免和捲動衝突），放到同類型的區塊
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 
 export type DragKind = 't' | 'r' | 's'
 interface Opts {
-  onDrop: (kind: DragKind, id: string) => void
+  /** cls：有好幾個班的畫布時，放到第幾個班 */
+  onDrop: (kind: DragKind, id: string, cls?: number) => void
   onWrongZone: (zone: DragKind) => void
   /** 雙擊（或點兩下）卡片直接排入 */
   onQuickAdd: (kind: DragKind, id: string) => void
 }
 
+/** 清單上的卡片，以及畫布裡的學生（可以在班級之間拖） */
 const cardOf = (t: EventTarget | null) =>
-  (t as HTMLElement | null)?.closest?.<HTMLElement>('.bl [data-t],.bl [data-r],.bl [data-s]') ?? null
+  (t as HTMLElement | null)?.closest?.<HTMLElement>('.bl [data-t],.bl [data-r],.bl [data-s],.plist [data-s]') ?? null
 const kindOf = (el: HTMLElement): [DragKind, string] =>
   el.dataset.t ? ['t', el.dataset.t] : el.dataset.r ? ['r', el.dataset.r] : ['s', el.dataset.s!]
 
-export function useCardDrag(root: RefObject<HTMLElement | null>, opts: Opts) {
+export function useCardDrag(root: RefObject<HTMLElement | null>, enabled: boolean, opts: Opts) {
+  // 事件只註冊一次，處理函式一律用最新的：拖到一半或兩次點擊之間畫面更新了也不受影響
+  const latest = useRef(opts)
+  useLayoutEffect(() => {
+    latest.current = opts
+  })
   useEffect(() => {
     const el = root.current
-    if (!el) return
+    if (!el || !enabled) return
     let lastTap = { id: '', t: 0 }
 
     const onDown = (e: PointerEvent) => {
@@ -91,16 +98,17 @@ export function useCardDrag(root: RefObject<HTMLElement | null>, opts: Opts) {
         if (!wasStarted) {
           // 點兩下快速排入
           const now = Date.now()
+          if (card.closest('.plist')) return
           if (lastTap.id === kind + id && now - lastTap.t < 350) {
             lastTap = { id: '', t: 0 }
-            opts.onQuickAdd(kind, id)
+            latest.current.onQuickAdd(kind, id)
           } else lastTap = { id: kind + id, t: now }
           return
         }
         if (!target) return
         const zk = target.dataset.zone as DragKind
-        if (zk !== kind) opts.onWrongZone(zk)
-        else opts.onDrop(kind, id)
+        if (zk !== kind) latest.current.onWrongZone(zk)
+        else latest.current.onDrop(kind, id, target.dataset.ci === undefined ? undefined : Number(target.dataset.ci))
       }
       // 開始拖曳後擋住觸控捲動（否則瀏覽器會取消指標事件）
       const noScroll = (t: TouchEvent) => started && t.cancelable && t.preventDefault()
@@ -121,5 +129,5 @@ export function useCardDrag(root: RefObject<HTMLElement | null>, opts: Opts) {
       el.removeEventListener('pointerdown', onDown)
       el.removeEventListener('contextmenu', ctx)
     }
-  })
+  }, [root, enabled])
 }

@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "npm run i18n:check",
+    "i18n:check": "tsx scripts/i18n.ts",
+    "i18n:sync": "tsx scripts/i18n.ts --sync"
   },
   "devDependencies": {
     "@types/react": "^18.3.32",
@@ -17,7 +19,7 @@
     "autoprefixer": "^10.7.1",
     "postcss": "^8.5.34",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "tsx": "^4.23.15"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",

@@ -1,49 +1,365 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as RMouse, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { DAYS, hl, timeLabel } from '@sched/shared'
+import { conflictLabel, ROLES, timeLabel, type Me } from '@sched/shared'
 import { api } from '../lib/api'
-import { setLang, t, useLang, type NavKey } from '../lib/i18n'
+import { slash } from '../lib/date'
+import { setLang, useLang } from '../i18n'
 import type { IconName } from '../lib/icons'
-import { useData } from '../state/data'
-import { useSession, useSetUser } from '../state/session'
+import { useData, type Data } from '../state/data'
+import { useSession, useSetUser, useSignIn } from '../state/session'
+import { homeOf, NAVMAP, navGroups } from '../state/roles'
+import { setViewTerm } from '../state/view'
 import { Icon } from '../ui/Icon'
 import { closeDrawer, closeModal, confirmBox, toast } from '../ui/store'
 import { openCourseView } from '../pages/calendar/CourseView'
+import { openIgnored } from '../pages/issues'
+import { openGradeEdit } from '../pages/students/levels'
 import { openStudentEdit } from '../pages/students/StudentEdit'
 import { openTeacherEdit } from '../pages/teachers/TeacherEdit'
 import { openPasswordModal, openProfileModal } from '../pages/account/AccountModals'
 import { StudentInfoPop, typeLabel } from '../pages/common'
 import { Footer } from './Footer'
+import { LABEL } from './labels'
 import { Logo } from './Logo'
+import { ProgramBar } from './ProgramBar'
 
-const NAV: [NavKey, IconName][] = [
-  ['dashboard', 'gauge'],
-  ['courses', 'book'],
-  ['teachers', 'teacherBoard'],
-  ['students', 'grad'],
-  ['rooms', 'school'],
-  ['calendar', 'calendar'],
-  ['reports', 'excel'],
-  ['settings', 'gear'],
-]
-const NAV_T: [NavKey, IconName][] = [
-  ['mine', 'calendar'],
-  ['mywish', 'list'],
-  ['students', 'grad'],
-]
-/** 子頁面對應到哪個選單項目 */
-const NAVMAP: Record<string, string> = { builder: 'calendar', edit: 'courses', nextterm: 'courses' }
+const roleText = (me: Pick<Me, 'roles'>) => me.roles.map((r) => ROLES[r]).join('、')
+
+/** 系統通知：依身分整理出需要處理的事 */
+function notices(d: Data): { title: string; sub: string; to?: string }[] {
+  const out: { title: string; sub: string; to?: string }[] = []
+  if (d.can('admin')) {
+    const reqs = d.requests.filter((r) => r.status === '待審核')
+    if (reqs.length)
+      out.push({
+        title: `${reqs.length} 筆學生換時段申請待審核`,
+        sub: reqs.map((r) => r.zh).join('、'),
+        to: '/students/requests',
+      })
+    const none = d.teachers.filter((x) => x.active && !x.wishes)
+    if (none.length)
+      out.push({
+        title: `${none.length} 位老師開課意願無回應`,
+        sub: none.map((x) => x.name).join('、'),
+        to: '/teachers/wish',
+      })
+    const cf = d.openConflicts
+    if (cf.length)
+      out.push({
+        title: `偵測到衝堂 ${cf.length} 筆`,
+        sub: cf.slice(0, 3).map(conflictLabel).join('；'),
+        to: '/calendar',
+      })
+  }
+  if (d.can('admin', 'placer') && d.program !== 'tour') {
+    const n = d.students.filter((s) => s.active && s.level === '—').length
+    if (n)
+      out.push({
+        title: `${n} 位學生等待判定級數`,
+        sub: d.can('placer') ? '請到「學生級數」處理' : '由分班小組判定，也可以在學生管理處理',
+        to: d.can('placer') ? '/placement' : '/students?wait=1',
+      })
+  }
+  if (d.can('teacher')) {
+    const me = d.tById(d.me.teacherId ?? '')
+    if (me)
+      out.push({
+        title: me.wishes ? '開課志願已送出' : '請填寫開課志願',
+        sub: d.collecting
+          ? `${slash(d.settings.wishEnd)} 截止${me.wishes ? '前都可以修改' : ''}`
+          : '志願收集已截止，如需修改請聯絡排課老師',
+        to: '/mywish',
+      })
+    const cf = d.conflicts.filter((x) => [x.a.teacher, x.b.teacher].includes(d.me.teacherId ?? '-'))
+    if (cf.length && !d.can('admin'))
+      out.push({
+        title: '您的課程有衝堂，排課老師處理中',
+        sub: cf.map(conflictLabel).join('；'),
+        to: '/mycourses',
+      })
+    const unread = d.notices.filter((n) => !n.read)
+    if (unread.length) out.push({ title: `${unread.length} 則未讀通知`, sub: unread[0]!.title, to: '/mine' })
+  }
+  return out
+}
+
+const act = (fn: () => void) => (e: RMouse) => {
+  e.preventDefault()
+  fn()
+}
+
+function LangSwitch({ className }: { className: string }) {
+  const lang = useLang()
+  return (
+    <div className={className} role="group" aria-label="介面語言">
+      {(['zh', 'en'] as const).map((l) => (
+        <button
+          key={l}
+          type="button"
+          className={lang === l ? 'on' : ''}
+          aria-pressed={lang === l}
+          onClick={() => {
+            if (l === lang) return
+            setLang(l).then(() => toast(l === 'en' ? 'Interface switched to English' : '已切換為中文介面'))
+          }}
+        >
+          {l === 'zh' ? '中文' : 'EN'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Notifications({ list, onPick }: { list: ReturnType<typeof notices>; onPick: () => void }) {
+  const d = useData()
+  const nav = useNavigate()
+  return (
+    <>
+      {list.map((x, i) => (
+        <a
+          key={i}
+          className="nt"
+          href={x.to}
+          onClick={act(() => {
+            onPick()
+            if (x.to) nav(x.to)
+          })}
+        >
+          <b>{x.title}</b>
+          <small>{x.sub}</small>
+        </a>
+      ))}
+      {!list.length && (
+        <div className="nt">
+          <small>目前沒有需要處理的事</small>
+        </div>
+      )}
+      {d.can('admin') && (
+        <button
+          type="button"
+          className="ntign"
+          onClick={() => {
+            onPick()
+            openIgnored()
+          }}
+        >
+          <Icon n="bell" /> 已忽略的提醒（{d.ignored.length}）
+        </button>
+      )}
+    </>
+  )
+}
+
+/** 帳號選單：個人設定、改密碼、示範身分切換、登出（桌機在右上角，手機在漢堡選單） */
+function useAccountActions() {
+  const nav = useNavigate()
+  const setUser = useSetUser()
+  const signIn = useSignIn()
+  const session = useSession()
+  const me = session.data?.user ?? null
+  const demo = session.data?.demoAccounts ?? []
+  // 作品集示範：一鍵換成另一個示範帳號
+  const switchTo = async (username: string) => {
+    const acc = demo.find((a) => a.username === username)
+    if (!acc) return
+    try {
+      const u = await signIn(acc.username, acc.password)
+      nav(u.roles.includes('student') ? '/my' : homeOf(u))
+      toast(`已切換為${acc.label}：${acc.name}`)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '切換失敗')
+    }
+  }
+  return {
+    switches: demo.filter((a) => a.username !== me?.username && !a.label.startsWith('首次')),
+    switchTo,
+    profile: () => me && openProfileModal(me, setUser),
+    password: () => openPasswordModal(setUser),
+    async reset() {
+      const ok = await confirmBox({
+        title: '還原示範資料',
+        msg: '這個示範環境只有你看得到。還原後會回到初始資料，你做的修改都會清除，並需要重新登入。',
+        okText: '確認還原',
+        kind: 'danger',
+      })
+      if (!ok) return
+      try {
+        await api.post('/sandbox/reset')
+      } catch (e) {
+        return toast(e instanceof Error ? e.message : '還原失敗')
+      }
+      setViewTerm('')
+      setUser(null)
+      nav('/login')
+      toast('已還原示範資料')
+    },
+    async logout() {
+      await api.post('/auth/logout').catch(() => null)
+      setViewTerm('')
+      setUser(null)
+      nav('/login')
+      toast('已安全登出')
+    },
+  }
+}
+const ROLE_ICON: Record<string, IconName> = { 管理者: 'gauge', 老師: 'teacherBoard', 分班老師: 'award', 學生: 'grad' }
+
+/** 個人設定、改密碼、示範身分切換、登出（桌機下拉選單、手機選單共用） */
+function AccountLinks({ onPick, part }: { onPick: () => void; part: 'self' | 'demo' | 'out' }) {
+  const a = useAccountActions()
+  const item = (icon: IconName, label: ReactNode, fn: () => void, key?: string, cls?: string) => (
+    <a
+      key={key}
+      href="#"
+      className={cls}
+      onClick={act(() => {
+        onPick()
+        fn()
+      })}
+    >
+      <Icon n={icon} />
+      <span>{label}</span>
+    </a>
+  )
+  if (part === 'self')
+    return (
+      <>
+        {item('user', LABEL.profile, a.profile)}
+        {item('lock', '變更密碼', a.password)}
+      </>
+    )
+  if (part === 'out') return item('logout', LABEL.logout, a.logout, undefined, 'out')
+  return (
+    <>
+      {a.switches.map((x) =>
+        item(ROLE_ICON[x.label] ?? 'swap', `切換為${x.label}（${x.name}）`, () => a.switchTo(x.username), x.username),
+      )}
+      {item('refresh', '還原示範資料', a.reset)}
+    </>
+  )
+}
+
+/** 頁首右側的下拉選單：點旁邊、按 Esc、換頁都會關閉 */
+function useDropdown<K extends string>() {
+  const [dd, setDd] = useState<K | ''>('')
+  const box = useRef<HTMLDivElement>(null)
+  const loc = useLocation()
+  useEffect(() => setDd(''), [loc.pathname])
+  useEffect(() => {
+    if (!dd) return
+    const off = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setDd('')
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setDd('')
+    document.addEventListener('mousedown', off)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('mousedown', off)
+      document.removeEventListener('keydown', key)
+    }
+  }, [dd])
+  return { dd, setDd, box }
+}
+
+function MeMenu({
+  name,
+  role,
+  open,
+  onToggle,
+  onClose,
+}: {
+  name: string
+  role: string
+  open: boolean
+  onToggle: () => void
+  onClose: () => void
+}) {
+  return (
+    <div className="hdwrap">
+      <button type="button" className="me" aria-label="帳號選單" aria-expanded={open} onClick={onToggle}>
+        <span className="av">{name[0]}</span>
+        <span className="who">
+          <b>{name}</b>
+          <small>{role}</small>
+        </span>
+        <Icon n="chev" />
+      </button>
+      <div className={'dd' + (open ? ' on' : '')}>
+        <AccountLinks part="self" onPick={onClose} />
+        <div className="ddsep">示範用</div>
+        <AccountLinks part="demo" onPick={onClose} />
+        <AccountLinks part="out" onPick={onClose} />
+      </div>
+    </div>
+  )
+}
+
+/** 學生端頁首右側：中英切換與帳號 */
+export function StudentTools({ me }: { me: Me }) {
+  const { dd, setDd, box } = useDropdown<'me'>()
+  return (
+    <div className="hdtools" ref={box}>
+      <LangSwitch className="lang" />
+      <MeMenu
+        name={me.name + ' 同學'}
+        role={`學生・${me.username}`}
+        open={dd === 'me'}
+        onToggle={() => setDd(dd ? '' : 'me')}
+        onClose={() => setDd('')}
+      />
+    </div>
+  )
+}
+
+/** 桌機頁首右側：搜尋、中英切換、通知、帳號 */
+function HeaderTools() {
+  const d = useData()
+  const { dd, setDd, box } = useDropdown<'bell' | 'me'>()
+  const list = notices(d)
+  return (
+    <div className="hdtools" ref={box}>
+      <GlobalSearch id="gqH" cls="gsearch" onPick={() => setDd('')} />
+      <LangSwitch className="lang" />
+      <div className="hdwrap">
+        <button
+          type="button"
+          className="tbtn"
+          aria-label={`${LABEL.notif}（${list.length}）`}
+          aria-expanded={dd === 'bell'}
+          onClick={() => setDd(dd === 'bell' ? '' : 'bell')}
+        >
+          <Icon n="bell" />
+          {list.length > 0 && <span className="dot">{list.length}</span>}
+        </button>
+        <div className={'dd' + (dd === 'bell' ? ' on' : '')}>
+          <h5>{LABEL.notif}</h5>
+          <Notifications list={list} onPick={() => setDd('')} />
+        </div>
+      </div>
+      <MeMenu
+        name={d.me.name + ' 老師'}
+        role={roleText(d.me)}
+        open={dd === 'me'}
+        onToggle={() => setDd(dd === 'me' ? '' : 'me')}
+        onClose={() => setDd('')}
+      />
+    </div>
+  )
+}
 
 export function Header({
   logged,
   home,
   onMenu,
   menuOpen,
+  tools,
+  dot,
 }: {
   logged: boolean
   home: string
   onMenu?: () => void
   menuOpen?: boolean
+  tools?: ReactNode
+  /** 有未處理的通知：漢堡選單上顯示小圓點 */
+  dot?: boolean
 }) {
   return (
     <header className="top">
@@ -51,38 +367,41 @@ export function Header({
         <Logo />
       </Link>
       <span className="sp" />
+      {tools}
       {logged && (
         <button className="hamb" id="menuBtn" aria-label="功能選單" aria-expanded={menuOpen} onClick={onMenu}>
           <i />
           <i />
           <i />
-          <span className="hdot" aria-hidden="true" />
+          {dot && <span className="hdot" aria-hidden="true" />}
         </button>
       )}
     </header>
   )
 }
 
-function GlobalSearch({ onPick }: { onPick: () => void }) {
+function GlobalSearch({ onPick, id, cls }: { onPick: () => void; id: string; cls: string }) {
   const d = useData()
   const [v, setV] = useState('')
   const [open, setOpen] = useState(false)
   const nav = useNavigate()
   const q = v.trim()
   const lq = q.toLowerCase()
+  const admin = d.can('admin')
+  const mine = (id: string) => id === d.me.teacherId
   const res: { to: string; icon: IconName; label: string; sub: string; open?: () => void }[] = q
     ? [
-        ...d.courses
-          .filter((c) => (c.name + c.code + c.room).includes(q))
+        ...d.list
+          .filter((c) => (admin || (d.can('teacher') && mine(c.teacher))) && (c.name + c.code + c.room).includes(q))
           .slice(0, 5)
           .map((c) => ({
-            to: '/courses',
+            to: admin ? '/courses' : '/mycourses',
             icon: 'book' as const,
             label: `${c.name} ${c.code}`,
             sub: timeLabel(c),
             open: () => openCourseView(c.id),
           })),
-        ...d.teachers
+        ...(admin ? d.teachers : [])
           .filter((x) => x.name.includes(q) || x.id.includes(q))
           .slice(0, 4)
           .map((x) => ({
@@ -92,32 +411,31 @@ function GlobalSearch({ onPick }: { onPick: () => void }) {
             sub: x.type,
             open: () => openTeacherEdit(x.id),
           })),
-        ...d.rooms
+        ...(admin ? d.rooms : [])
           .filter((x) => x.name.includes(q))
           .slice(0, 3)
           .map((x) => ({ to: '/rooms', icon: 'school' as const, label: x.name, sub: '容納 ' + x.cap + ' 人' })),
-        ...d.students
+        ...(d.can('admin', 'placer') ? d.students : [])
           .filter((x) => (x.zh + x.en + x.id).toLowerCase().includes(lq))
           .slice(0, 5)
           .map((x) => ({
-            to: '/students',
+            to: admin ? '/students' : '/placement',
             icon: 'grad' as const,
             label: `${x.zh} / ${x.en}`,
             sub: typeLabel(x),
-            open: () => openStudentEdit(x.id),
+            open: () => (admin ? openStudentEdit(x.id) : openGradeEdit(x.id)),
           })),
       ]
     : []
-  const isTeacher = d.me.role === 'teacher'
   return (
-    <div className="np-search gsearch">
+    <div className={cls}>
       <Icon n="search" />
       <input
-        id="gq"
-        placeholder={t('search')}
+        id={id}
+        placeholder={LABEL.search}
         autoComplete="off"
         value={v}
-        aria-label={t('search')}
+        aria-label={LABEL.search}
         onChange={(e) => {
           setV(e.target.value)
           setOpen(true)
@@ -125,20 +443,19 @@ function GlobalSearch({ onPick }: { onPick: () => void }) {
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
       />
-      <div className={'gres' + (open && q ? ' on' : '')} id="gres">
+      <div className={'gres' + (open && q ? ' on' : '')}>
         {res.length ? (
           res.map((r, i) => (
             <a
               key={i}
               href={r.to}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => {
-                e.preventDefault()
+              onClick={act(() => {
                 onPick()
                 setV('')
-                if (!isTeacher || r.to === '/students') nav(r.to)
-                if (r.open && !isTeacher) setTimeout(r.open, 60)
-              }}
+                nav(r.to)
+                if (r.open) setTimeout(r.open, 60)
+              })}
             >
               <Icon n={r.icon} />
               {r.label}
@@ -153,220 +470,189 @@ function GlobalSearch({ onPick }: { onPick: () => void }) {
   )
 }
 
-function NavPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const d = useData()
-  const lang = useLang()
-  const loc = useLocation()
-  const nav = useNavigate()
-  const setUser = useSetUser()
-  const session = useSession()
-  const me = d.me
-  const T_ = me.role === 'teacher'
-  const items = T_ ? NAV_T : NAV
-  const seg = loc.pathname.split('/')[1] ?? ''
+function NavLinks({ me, onPick, span }: { me: Pick<Me, 'roles'>; onPick?: () => void; span?: boolean }) {
+  const seg = useLocation().pathname.split('/')[1] ?? ''
   const cur = NAVMAP[seg] ?? seg
-  const noReply = d.teachers.filter((x) => x.active && !x.wishes)
-  const cf = d.conflicts
-  const reqs = d.requests.filter((r) => r.status === '待審核')
+  const groups = navGroups(me)
+  return (
+    <>
+      {groups.map((g) => (
+        <div key={g.role} className="navgrp">
+          {groups.length > 1 && <span className="navcap">{ROLES[g.role]}</span>}
+          {g.items.map(([k, i]) => (
+            <NavLink
+              key={k}
+              to={'/' + k}
+              className={cur === k ? 'on' : ''}
+              aria-current={cur === k ? 'page' : undefined}
+              onClick={onPick}
+            >
+              <Icon n={i} />
+              {span ? <span>{LABEL[k]}</span> : LABEL[k]}
+            </NavLink>
+          ))}
+        </div>
+      ))}
+    </>
+  )
+}
 
-  const logout = async () => {
-    onClose()
-    await api.post('/auth/logout').catch(() => null)
-    setUser(null)
-    nav('/login')
-    toast('已安全登出')
-  }
-  // 作品集示範：一鍵切換成另一個示範帳號
-  const switchRole = async () => {
-    onClose()
-    const acc = session.data?.demoAccounts[T_ ? 0 : 1]
-    if (!acc) return
-    try {
-      await api.post('/auth/logout')
-      const r = await api.post<{ user: typeof me }>('/auth/login', { username: acc.username, password: acc.password })
-      setUser(r.user)
-      nav(T_ ? '/dashboard' : '/mine')
-      toast(T_ ? `已切換回管理者：${acc.name} 老師` : `已切換為老師視角：${acc.name} 老師`)
-    } catch (e) {
-      toast(e instanceof Error ? e.message : '切換失敗')
-      setUser(null)
-    }
-  }
-  // 作品集示範：切換成學生帳號，看學生端
-  const switchStudent = async () => {
-    onClose()
-    const acc = session.data?.demoAccounts[3]
-    if (!acc) return
-    try {
-      await api.post('/auth/logout')
-      const r = await api.post<{ user: typeof me }>('/auth/login', { username: acc.username, password: acc.password })
-      setUser(r.user)
-      nav('/my')
-      toast(`已切換為學生視角：${acc.name} 同學`)
-    } catch (e) {
-      toast(e instanceof Error ? e.message : '切換失敗')
-      setUser(null)
-    }
-  }
-  const reset = async () => {
-    onClose()
-    const ok = await confirmBox({
-      title: '還原示範資料',
-      msg: '這個示範環境只有你看得到。還原後會回到初始資料，你做的修改都會清除，並需要重新登入。',
-      okText: '確認還原',
-      kind: 'danger',
-    })
-    if (!ok) return
-    await api.post('/sandbox/reset')
-    setUser(null)
-    nav('/login')
-    toast('已還原示範資料')
-  }
-
+/** 平板、手機的漢堡選單（教職員端、學生端共用外框） */
+export function MenuPanel({
+  open,
+  onClose,
+  name,
+  role,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  name: string
+  role: string
+  children: ReactNode
+}) {
   return (
     <>
       <div className="navmask" id="navMask" hidden={!open} onClick={onClose} />
       <nav className="navpanel" id="navPanel" hidden={!open} aria-label="功能選單">
         <div className="np-user">
-          <span className="av">{me.name[0]}</span>
+          <span className="av">{name[0]}</span>
           <div className="np-who">
-            <b>{me.name} 老師</b>
-            <small>{T_ ? t('roleT') : t('role')}</small>
+            <b>{name}</b>
+            <small>{role}</small>
           </div>
-          <div className="lang2" role="group" aria-label="介面語言">
-            {(['zh', 'en'] as const).map((l) => (
-              <button
-                key={l}
-                className={lang === l ? 'on' : ''}
-                onClick={() => {
-                  setLang(l)
-                  toast(l === 'en' ? 'Interface switched to English (menus & headers)' : '已切換為中文介面')
-                  if (l === 'zh') location.reload()
-                }}
-              >
-                {l === 'zh' ? '中文' : 'EN'}
-              </button>
-            ))}
-          </div>
+          <LangSwitch className="lang2" />
         </div>
-        <GlobalSearch onPick={onClose} />
-        <div className="np-links">
-          {items.map(([k, i]) => (
-            <NavLink key={k} to={'/' + k} className={cur === k ? 'on' : ''} onClick={onClose}>
-              <Icon n={i} />
-              {t(k)}
-            </NavLink>
-          ))}
-        </div>
-        {!T_ && (
-          <details className="np-sec">
-            <summary>
-              <Icon n="bell" />
-              {t('notif')}
-              <span className="cnt">{(noReply.length ? 1 : 0) + (cf.length ? 1 : 0) + (reqs.length ? 1 : 0)}</span>
-            </summary>
-            {reqs.length > 0 && (
-              <div className="nt">
-                <b>{reqs.length} 筆學生調整時段申請待審核</b>
-                <small>{reqs.map((r) => r.zh).join('、')}</small>
-              </div>
-            )}
-            {noReply.length > 0 && (
-              <div className="nt">
-                <b>{noReply.length} 位老師開課意願無回應</b>
-                <small>{noReply.map((x) => x.name).join('、')}</small>
-              </div>
-            )}
-            {cf.length > 0 && (
-              <div className="nt">
-                <b>偵測到衝堂 {cf.length} 筆</b>
-                <small>
-                  {cf
-                    .slice(0, 2)
-                    .map((x) => `${DAYS[x.a.day - 1]} ${hl(x.a.start)} ${x.a.room}（${x.a.code}、${x.b.code}）`)
-                    .join('；')}
-                </small>
-              </div>
-            )}
-          </details>
-        )}
+        {children}
         <div className="np-links np-sm">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault()
-              onClose()
-              openProfileModal(me)
-            }}
-          >
-            <Icon n="user" />
-            {t('profile')}
-          </a>
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault()
-              onClose()
-              openPasswordModal(setUser)
-            }}
-          >
-            <Icon n="lock" />
-            變更密碼
-          </a>
+          <AccountLinks part="self" onPick={onClose} />
         </div>
         <div className="np-links np-sm np-demo">
           <span className="np-cap">示範用</span>
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault()
-              switchRole()
-            }}
-          >
-            <Icon n="swap" />
-            {T_ ? '切換回管理者（林佩君）' : '切換為老師視角（王大明）'}
-          </a>
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault()
-              switchStudent()
-            }}
-          >
-            <Icon n="grad" />
-            切換為學生視角（王小明）
-          </a>
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault()
-              reset()
-            }}
-          >
-            <Icon n="refresh" />
-            還原示範資料
-          </a>
+          <AccountLinks part="demo" onPick={onClose} />
         </div>
         <div className="np-links np-sm np-out">
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault()
-              logout()
-            }}
-          >
-            <Icon n="logout" />
-            {t('logout')}
-          </a>
+          <AccountLinks part="out" onPick={onClose} />
         </div>
       </nav>
     </>
   )
 }
 
-/** 登入後的版面：頁首、漢堡選單、內容、頁尾、回到頂端 */
-export function AppLayout({ children, wide, home }: { children: ReactNode; wide: boolean; home: string }) {
+function NavPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const d = useData()
+  const list = notices(d)
+  return (
+    <MenuPanel open={open} onClose={onClose} name={d.me.name + ' 老師'} role={roleText(d.me)}>
+      <GlobalSearch id="gq" cls="np-search" onPick={onClose} />
+      <div className="np-links">
+        <NavLinks me={d.me} onPick={onClose} />
+      </div>
+      <details className="np-sec">
+        <summary>
+          <Icon n="bell" />
+          {LABEL.notif}
+          <span className="cnt">{list.length}</span>
+        </summary>
+        <Notifications list={list} onPick={onClose} />
+      </details>
+    </MenuPanel>
+  )
+}
+
+/** 桌機左側選單：可收合，下次進來維持上次的狀態 */
+const SIDE_KEY = 'sched-side'
+const readSide = () => {
+  try {
+    return localStorage.getItem(SIDE_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+export function Side({ children }: { children: ReactNode }) {
+  const [on, setOn] = useState(readSide)
+  const set = (v: boolean) => {
+    setOn(v)
+    try {
+      localStorage.setItem(SIDE_KEY, v ? '1' : '0')
+    } catch {
+      /* 無痕模式不能存，這次有效就好 */
+    }
+    // 收合動畫結束後，行事曆等版面依新的寬度重算
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 260)
+  }
+  return (
+    <>
+      <nav className={'side' + (on ? '' : ' off')} id="side" aria-label="功能選單">
+        <div className="sidehd">
+          <span>功能選單</span>
+          <button
+            type="button"
+            className="sidetg"
+            aria-label="收合功能選單"
+            title="收合選單，讓內容使用全寬"
+            onClick={() => set(false)}
+          >
+            <Icon n="chev" />
+          </button>
+        </div>
+        {children}
+      </nav>
+      <button
+        type="button"
+        className="sideopen noprint"
+        aria-label="展開功能選單"
+        hidden={on}
+        onClick={() => set(true)}
+      >
+        <Icon n="chev" />
+        <span>選單</span>
+      </button>
+    </>
+  )
+}
+
+function SideNav() {
+  const d = useData()
+  return (
+    <Side>
+      <NavLinks me={d.me} span />
+    </Side>
+  )
+}
+
+/** 開關漢堡選單：鎖住背景捲動、按 Esc 關閉，並補上捲軸寬度讓版面不跳動 */
+export function useMenu() {
   const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (open) {
+      const sb = window.innerWidth - document.documentElement.clientWidth
+      const z = parseFloat(document.documentElement.style.zoom) || 1
+      document.documentElement.style.setProperty('--sbw', sb / z + 'px')
+    }
+    document.documentElement.classList.toggle('navopen', open)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open])
+  return [open, setOpen] as const
+}
+
+/** 登入後的版面：頁首、漢堡選單、內容、頁尾、回到頂端 */
+export function AppLayout({
+  children,
+  wide,
+  home,
+  page,
+}: {
+  children: ReactNode
+  wide: boolean
+  home: string
+  page: string
+}) {
+  const d = useData()
+  const [open, setOpen] = useMenu()
+  const [top, setTop] = useState(false)
   const loc = useLocation()
   const first = useRef(true)
 
@@ -380,31 +666,39 @@ export function AppLayout({ children, wide, home }: { children: ReactNode; wide:
     closeModal()
     closeDrawer()
     window.scrollTo(0, 0)
-  }, [loc.pathname])
+  }, [loc.pathname, setOpen])
 
+  // 捲動一段後才出現「回到頂端」
   useEffect(() => {
-    if (open) {
-      const sb = window.innerWidth - document.documentElement.clientWidth
-      const z = parseFloat(document.documentElement.style.zoom) || 1
-      document.documentElement.style.setProperty('--sbw', sb / z + 'px')
-    }
-    document.documentElement.classList.toggle('navopen', open)
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [open])
+    const on = () => setTop(window.scrollY > 300)
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [])
 
   return (
     <>
-      <Header logged home={home} onMenu={() => setOpen((v) => !v)} menuOpen={open} />
+      <Header
+        logged
+        home={home}
+        onMenu={() => setOpen((v) => !v)}
+        menuOpen={open}
+        dot={notices(d).length > 0}
+        tools={<HeaderTools />}
+      />
       <NavPanel open={open} onClose={() => setOpen(false)} />
-      <main id="main" className={wide ? 'wide' : ''}>
-        {children}
-      </main>
+      <div className="shell">
+        <SideNav />
+        <main id="main" className={wide ? 'wide' : ''}>
+          <ProgramBar page={page} />
+          {children}
+        </main>
+      </div>
       <Footer />
       <StudentInfoPop />
       <button
-        className="totop noprint"
+        type="button"
+        className={'totop noprint' + (top ? ' on' : '')}
         id="totop"
         aria-label="回到頂端"
         onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
