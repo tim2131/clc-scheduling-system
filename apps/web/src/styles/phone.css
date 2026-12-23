@@ -1,0 +1,605 @@
+/* ===== 手機排課：分步點選，不用拖曳 ===== */
+.pbuild {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--sh);
+  padding: 20px 14px 0;
+}
+.pb-t {
+  margin: 0 0 14px;
+  font-size: 22px;
+}
+/* 步驟條：捲動時固定在頁首下方 */
+.pb-steps {
+  position: sticky;
+  top: var(--hh, 64px);
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0 -14px 16px;
+  padding: 8px 14px;
+  list-style: none;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.pb-steps button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--slate);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pb-steps i {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--slate-t);
+  font-size: 12px;
+  font-style: normal;
+}
+.pb-steps .done {
+  border-color: #bcd9d6;
+  color: var(--teal2);
+}
+.pb-steps .done i {
+  background: var(--teal);
+  color: #fff;
+}
+.pb-steps .done svg {
+  width: 11px;
+  height: 11px;
+}
+.pb-steps .on {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: #fff;
+}
+.pb-steps .on i {
+  background: #fff;
+  color: var(--teal2);
+}
+.pb-s {
+  padding-bottom: 22px;
+}
+.pb-s > h3 {
+  margin: 4px 0 2px;
+  font-size: 19px;
+}
+.pb-s > p.small {
+  margin: 0 0 12px;
+}
+.pb-cls {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.pb-cls button {
+  min-height: 50px;
+  padding: 4px;
+  border: 1.5px solid var(--teal);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--teal2);
+  font: inherit;
+  font-weight: 700;
+}
+.pb-cls small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+.pb-cls .on {
+  background: var(--teal);
+  color: #fff;
+}
+.pb-add {
+  margin-top: 14px;
+}
+.pb-add .btn {
+  width: 100%;
+  min-height: 44px;
+}
+/* 篩選：預設收起，不佔畫面 */
+.pkf {
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.pkf summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.pkf summary::-webkit-details-marker {
+  display: none;
+}
+.pkf summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin: -4px 4px 0 auto;
+  border: solid var(--slate);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+.pkf[open] summary::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+.pkf summary svg {
+  width: 15px;
+  height: 15px;
+}
+.pkf-b {
+  padding: 2px 14px 14px;
+}
+/* 選項卡 */
+.pk {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.pk.on {
+  border-color: var(--teal);
+  background: var(--teal-t);
+}
+.pk-b {
+  flex: 1;
+  min-width: 0;
+}
+.pk-b > b {
+  display: block;
+  font-size: 17px;
+}
+.pk-b > b .en {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--slate);
+}
+.pk-b > small {
+  display: block;
+  margin: 2px 0 6px;
+  color: var(--mut);
+  font-size: 13.5px;
+}
+.pk-b .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+}
+.pk-b .tags .chip,
+.pk-b .tags .pill {
+  font-size: 12.5px;
+}
+.pk-go.btn {
+  flex: none;
+  min-width: 78px;
+  min-height: 44px;
+  padding: 0 14px;
+}
+.pk.pkst {
+  cursor: pointer;
+}
+.pk.pkst input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+.pb-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 12px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--slate-t);
+}
+.pb-seg button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-weight: 700;
+}
+.pb-seg .on {
+  background: #fff;
+  color: var(--teal2);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.pbuild .sbox {
+  width: 100%;
+  margin: 0 0 10px;
+}
+.pbuild .plist {
+  display: grid;
+  gap: 8px;
+}
+.pbuild .prow {
+  min-height: 48px;
+}
+.pbuild .prow .sinfo,
+.pbuild .prow .smv,
+.pbuild .prow .sx {
+  position: static;
+  min-width: 36px;
+  min-height: 36px;
+}
+/* 下方固定列：目前排了誰、有沒有衝堂，以及上一步／下一步 */
+.pb-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  margin: 0 -14px;
+  padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 16px 16px;
+  background: #fff;
+  box-shadow: 0 -6px 18px rgba(20, 40, 45, 0.1);
+}
+.pb-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 34px;
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+.pb-sum .btn {
+  margin-left: auto;
+  min-height: 40px;
+}
+.pb-now em {
+  font-style: normal;
+  color: #a8650f;
+}
+.pb-warn {
+  width: 100%;
+  color: #b83a2e;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.pb-warn svg {
+  width: 13px;
+  height: 13px;
+  vertical-align: -1px;
+}
+.pb-btns {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 10px;
+}
+.pb-btns .btn {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 10px;
+  font-size: 17px;
+}
+/* 排課頁下方已經有固定列，「回到頂端」與提示訊息都往上讓 */
+body:has(.pbuild) .totop {
+  display: none;
+}
+/* 下方列已經顯示結果，提示訊息改放在步驟條下面，不擋住按鈕 */
+body:has(.pbuild) .gsnack {
+  bottom: calc(140px + env(safe-area-inset-bottom, 0px));
+}
+body:has(.pbuild) .toast {
+  top: calc(var(--hh, 64px) + 74px);
+  bottom: auto;
+}
+.pbuild .bform {
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 10px;
+}
+.pbuild .bform > .fld:nth-child(-n + 3),
+.pbuild .bform > .fld:nth-child(6),
+.pbuild .bform > .fld:nth-child(7),
+.pbuild .bform > .fld:nth-child(n + 10) {
+  grid-column: 1 / -1;
+}
+.pbuild .bform label {
+  white-space: nowrap;
+}
+
+/* ===== 行事曆：手機一次看一天，上方可直接點星期 ===== */
+.dstrip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  margin: 0 0 12px;
+  padding: 0 14px;
+}
+.dstrip button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-height: 62px;
+  padding: 6px 0;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.dstrip small {
+  color: var(--mut);
+  font-size: 13px;
+}
+.dstrip b {
+  font-size: 17px;
+  line-height: 1.15;
+}
+.dstrip i {
+  color: var(--mut);
+  font-size: 11.5px;
+  font-style: normal;
+}
+.dstrip .on {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: #fff;
+}
+.dstrip .on small,
+.dstrip .on i {
+  color: #dcefed;
+}
+
+/* 點課程：從下方滑出 */
+.gpmask {
+  position: fixed;
+  inset: 0;
+  z-index: 1190;
+  background: rgba(20, 35, 40, 0.45);
+  animation: fadein 0.18s;
+}
+.gpop.sheet {
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 10px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+  border-radius: 20px 20px 0 0;
+  animation: sheetin 0.22s ease-out;
+}
+.gpop.sheet .gpf {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.gpop.sheet .gpf .btn {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  margin: 0;
+  font-size: 16px;
+}
+@keyframes fadein {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheetin {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gpmask,
+  .gpop.sheet {
+    animation: none;
+  }
+}
+
+/* ===== 換時間 ===== */
+.tp-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.tp-days button {
+  min-height: 44px;
+  border: 1.5px solid var(--line2, #b9c4c6);
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tp-days .on {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: #fff;
+}
+.tp-dur {
+  margin-bottom: 14px;
+}
+.tp-list {
+  display: grid;
+  gap: 10px;
+}
+.tp {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  border: 1.5px solid #bcd9d6;
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tp:hover:not(:disabled) {
+  background: var(--teal-t);
+}
+.tp.no {
+  border-color: #eec6c0;
+}
+.tp.no:hover {
+  background: #fdf3f1;
+}
+.tp.alt {
+  border-color: #e6cf9f;
+}
+.tp.alt:hover {
+  background: #fdf8ec;
+}
+.tp.alt .tp-d > span {
+  color: #8a5a0c;
+  font-weight: 700;
+}
+.tp.now {
+  border-color: var(--line);
+  background: var(--slate-t);
+  cursor: default;
+}
+.tp-t {
+  flex: none;
+  width: 104px;
+  font-size: 15px;
+}
+.tp-t b {
+  display: block;
+  font-size: 16px;
+}
+.tp-d {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+.tp-d > span,
+.tp-d small {
+  display: block;
+}
+.tp.ok .tp-d > span {
+  color: var(--teal2);
+  font-weight: 700;
+}
+.tp.no .tp-d > span {
+  color: #b83a2e;
+  font-weight: 700;
+}
+.tp-d small {
+  margin-top: 2px;
+  color: var(--mut);
+}
+.tp-d svg {
+  width: 13px;
+  height: 13px;
+  vertical-align: -1px;
+}
+
+/* ===== 手機的共用調整 ===== */
+@media (max-width: 760px) {
+  /* 彈窗下方按鈕：字數多時自動換列，文字不會超出按鈕 */
+  .modal .mf {
+    flex-wrap: wrap;
+  }
+  .modal .mf .btn.big {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: min(100%, 130px);
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .gsnack {
+    right: 14px;
+    left: 14px;
+    z-index: 1100;
+    max-width: none;
+    transform: none;
+  }
+  .gsnack > span {
+    flex: 1;
+  }
+  .gsnack button {
+    flex: none;
+    min-width: 40px;
+    min-height: 40px;
+  }
+  /* 行事曆：季別上方已經有了；檢視排滿一列、兩個篩選並排 */
+  .calp .calhead .ch-term {
+    display: none;
+  }
+  .calp .calhead .ch-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    width: 100%;
+  }
+  .calp .calhead .seg {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(4, 1fr);
+    width: 100%;
+  }
+  .calp .calhead .seg button {
+    min-height: 40px;
+  }
+  .calp .calhead .ch-tools select.in {
+    width: 100%;
+    min-width: 0;
+  }
+  /* 日檢視上方已經有日期列，表頭不重複 */
+  .dstrip ~ .calbody .gh {
+    display: none;
+  }
+}
+
+/* 篩選面板：手機兩欄並排，不用捲很久才看到資料 */
+@media (max-width: 760px) {
+  .fpanel .grid4 {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 10px;
+  }
+  .fpanel .grid4 > .fld {
+    min-width: 0;
+  }
+  .fpanel .grid4 > .fld:first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .fpanel .fld > label {
+    font-size: 15.5px;
+    white-space: nowrap;
+  }
+}
+
+html:lang(en) .pb-steps i {
+  display: none;
+}

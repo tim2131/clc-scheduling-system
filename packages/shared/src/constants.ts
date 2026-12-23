@@ -14,41 +14,60 @@ export const SLOTS: ReadonlyArray<readonly [number, number]> = [
   [15, 17],
 ]
 
-export const LEVELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const
-export type Level = (typeof LEVELS)[number]
+/** 小班課程的上課日：週一至週五每天上課 */
+export const WEEKDAYS = [1, 2, 3, 4, 5] as const
 
+export const LEVELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] as const
+export type Level = (typeof LEVELS)[number]
+/** 遊學團不分級 */
+export const NO_LEVEL = 'T'
+/** 小班人數：6–13 人；低於 6 人會提醒 */
+export const CLASS_MIN = 6
+export const CLASS_MAX = 13
+/** 遊學團每班人數上限 */
+export const TOUR_MAX = 20
+/** 同時段最多可開幾個平行班 */
+export const MAX_PARALLEL = 4
+
+/** 課程類別：課程與學生各自獨立，教師與教室共用（系統會一起檢查衝堂） */
+export const PROGRAMS = {
+  reg: { label: '四季班', desc: '冬、春、夏、秋四季，每季 10–11 週' },
+  short: { label: '暑期短期班', desc: '暑期五週課程，分第一期與第二期' },
+  tour: { label: '遊學團', desc: '依合作單位需求安排的短期課程，不分級、以團為單位' },
+} as const
+export type Program = keyof typeof PROGRAMS
+export const PROGRAM_KEYS = Object.keys(PROGRAMS) as Program[]
+
+/** 近兩年的四季班季別（學生入學季、學習歷程、教師授課紀錄用） */
 export const SEASONS = [
-  '114年春季班',
-  '114年夏季班',
-  '114年秋季班',
-  '114年冬季班',
-  '115年春季班',
-  '115年夏季班',
-  '115年秋季班',
-  '115年冬季班',
+  '2025夏季班',
+  '2025秋季班',
+  '2026冬季班',
+  '2026春季班',
+  '2026夏季班',
+  '2026秋季班',
+  '2027冬季班',
+  '2027春季班',
 ] as const
-/** 目前季別在 SEASONS 中的索引（115年秋季班） */
+/** 目前季別在 SEASONS 中的索引（2027冬季班） */
 export const CURRENT_SEASON_INDEX = 6
 
-export const TERM = '115學年度第一學期（115年秋季班）'
-export const NEXT_TERM = '115年冬季班'
-export const TERM_SHORT = '115學年度第一學期'
-/** 學期起訖（含） */
-export const TERM_DATES: Record<string, readonly [string, string]> = {
-  [TERM]: ['2026-09-28', '2026-12-18'],
-  [NEXT_TERM]: ['2027-01-04', '2027-03-26'],
-}
-
-/** 學生偏好時段代碼：第一碼上下午、第二碼時段、第三碼星期組合 */
+/** 編號時段：學生報名時選的上課時段，數字和班別代碼的第二碼相同（A1＝A 級第 1 時段） */
 export const SLOT_CODES: Record<string, string> = {
-  '111': '上午 08–10（一三五）',
-  '112': '上午 08–10（二四）',
-  '121': '上午 10–12（一三五）',
-  '122': '上午 10–12（二四）',
-  '231': '下午 13–15（一三五）',
-  '232': '下午 13–15（二四）',
-  '341': '下午 15–17（一三五）',
-  '342': '下午 15–17（二四）',
+  '1': '上午 08–10',
+  '2': '上午 10–12',
+  '3': '下午 13–15',
+  '4': '下午 15–17',
+}
+export const SLOT_KEYS = ['1', '2', '3', '4'] as const
+/** 遊學團一天只分上午、下午，每次 3 小時 */
+export const TOUR_SLOTS: ReadonlyArray<readonly [number, number]> = [
+  [9, 12],
+  [13, 16],
+]
+export const TOUR_SLOT_CODES: Record<string, string> = {
+  '1': '上午 09–12',
+  '3': '下午 13–16',
 }
 
 export const SPECIAL_STATUSES = [
@@ -75,12 +94,13 @@ export const NATIONALITIES = [
   '西班牙',
 ] as const
 export const SUBJECTS = ['綜合聽讀', '閱讀寫作', '會話', '發音', '生活詞語'] as const
+/** 遊學團的課程 */
+export const TOUR_SUBJECTS = ['生活華語', '綜合聽讀', '會話', '文化體驗'] as const
 export const ELECTIVES = ['書法與文化', '商用華語', '華語影視賞析', '台語入門'] as const
 export const EQUIPMENT = ['多媒體設備', '投影機', '電腦/筆電', '白板', '錄音設備'] as const
 export const NOTE_CATEGORIES = ['教室需求', '時段需求', '醫療', '家庭', '工作', '其他'] as const
 
 export const COURSE_TYPES = [
-  ['必修', '一般課程'],
   ['小班', '小班課程'],
   ['選修', '選修課程'],
 ] as const
@@ -110,8 +130,22 @@ export const STUDENT_SORTS = {
 } as const
 export type StudentSort = keyof typeof STUDENT_SORTS
 
-export const ROLES = { admin: '管理者（排課老師）', teacher: '老師', student: '學生' } as const
+/** 四種身分；一個帳號可以同時有多種（例如老師兼分班老師），權限合併 */
+export const ROLES = { admin: '管理者', teacher: '老師', placer: '分班老師', student: '學生' } as const
 export type Role = keyof typeof ROLES
+/** 可以在「帳號與權限」指派的身分 */
+export const STAFF_ROLES = ['admin', 'teacher', 'placer'] as const
+export type StaffRole = (typeof STAFF_ROLES)[number]
+export const ROLE_DESC: Record<StaffRole, string> = {
+  admin: '排課、設定、所有資料',
+  teacher: '看自己的課表與課程、填志願',
+  placer: '判定學生級數',
+}
+
+/** 開課志願：第一到第五志願（只選課程名稱），其他志願可再新增 */
+export const MAX_WISHES = 5
+export const MAX_OTHER_WISHES = 10
+export const WISH_NAMES = ['第一志願', '第二志願', '第三志願', '第四志願', '第五志願'] as const
 
 /** 密碼規則：至少 12 碼，需同時含英文字母、數字與符號（bcrypt 上限 72 bytes） */
 export const PASSWORD_RULE = {
@@ -126,8 +160,9 @@ export const PASSWORD_RULE = {
  * 不是正式環境的密鑰；正式部署時請關閉示範模式並改用自己的帳號。
  */
 export const DEMO_ACCOUNTS = [
-  { username: 'lin.pj', password: 'Demo@Admin2026', label: '管理者（排課老師）', name: '林佩君' },
+  { username: 'lin.pj', password: 'Demo@Admin2026', label: '管理者', name: '林佩君' },
   { username: 'wang.dm', password: 'Demo@Teacher2026', label: '老師', name: '王大明' },
+  { username: 'yang.sf', password: 'Demo@Placer2026', label: '分班老師', name: '楊淑芬' },
   { username: 'lee.ml', password: 'Welcome@2026!', label: '首次登入（需變更密碼）', name: '李美玲' },
   { username: 'S1150201', password: 'Demo@Student2026', label: '學生', name: '王小明' },
 ] as const

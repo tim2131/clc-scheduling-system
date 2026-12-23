@@ -1,31 +1,29 @@
 // 學生管理 · 調整申請：學生在學生端提出的調整時段申請，由管理者審核
 import { useState } from 'react'
 import {
-  DAYS,
+  courseTime,
   findTransferCourse,
-  hs,
-  SLOT_CODES,
-  TERM,
+  slotLabel,
   type Course,
   type Student,
   type StudentRequest,
 } from '@sched/shared'
 import { api } from '../../lib/api'
-import { run, useData, usePatch } from '../../state/data'
+import { run, useData, usePatch, withTerm } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { closeModal, openModal, toast } from '../../ui/store'
 
-const slotText = (code: string) => (SLOT_CODES[code] ? `${code}・${SLOT_CODES[code]}` : code)
+const slotText = (code: string) => slotLabel(code).replace('　', ' ')
 const CHIP: Record<StudentRequest['status'], string> = { 待審核: 'amb', 已同意: '', 未同意: 'red' }
 
 function DecideForm({ r, approve }: { r: StudentRequest; approve: boolean }) {
   const patch = usePatch()
   const d = useData()
-  const st = d.sById(r.student)
-  const target = approve && st ? findTransferCourse(d.courses, st, r.want, TERM) : null
-  const label = SLOT_CODES[r.want] ?? r.want
-  const where = (c: Course) =>
-    `${c.code}（${DAYS[c.day - 1]} ${hs(c.start)}–${hs(c.start + c.dur)}・${c.room} 教室・${d.tName(c.teacher)} 老師）`
+  // 申請屬於別的季別時，名單不在手邊，實際轉班結果以伺服器回覆為準
+  const st = r.term === d.term ? d.sById(r.student) : undefined
+  const target = approve && st ? findTransferCourse(d.courses, st, r.want, r.term) : null
+  const label = slotText(r.want)
+  const where = (c: Course) => `${c.code}（${courseTime(c)}・${c.room} 教室・${d.tName(c.teacher)} 老師）`
   const auto = approve
     ? target
       ? `已同意，幫你轉到 ${where(target).replace(/・[^・]*老師）$/, '）')}，請依新的課表上課。`
@@ -50,14 +48,14 @@ function DecideForm({ r, approve }: { r: StudentRequest; approve: boolean }) {
               <Icon n="check" c="#28737d" />
               <div>
                 同意後會<b>直接轉班</b>到 {where(target)}，目前 {target.students.length}/{target.cap}{' '}
-                人；並把偏好時段改成「{label}」、標記為必排。
+                人；並把編號時段改成「{label}」、標記為必排。
               </div>
             </div>
           ) : (
             <div className="note amb" style={{ margin: '10px 0' }} id="rdTarget">
               <Icon n="info" c="#a8650f" />
               <div>
-                這個時段目前<b>沒有同級數、還有名額的班</b>。同意後會先把偏好時段改成「{label}
+                這個時段目前<b>沒有同級數、還有名額的班</b>。同意後會先把編號時段改成「{label}
                 」並標記為必排，下次排課時系統會提醒要排進這個時段。
               </div>
             </div>
@@ -90,7 +88,7 @@ function DecideForm({ r, approve }: { r: StudentRequest; approve: boolean }) {
             setBusy(true)
             const res = await run(
               api.post<{ requests: StudentRequest[]; students: Student[]; courses: Course[] }>(
-                `/requests/${r.id}/decide`,
+                withTerm(`/requests/${r.id}/decide`, d.term),
                 {
                   approve,
                   reply: reply.trim(),
@@ -139,7 +137,7 @@ export function RequestsView() {
       <div className="note blue" style={{ marginBottom: 18 }}>
         <Icon n="info" c="#4a5b66" />
         <div>
-          學生在<b>學生端</b>看到分班結果後，若時段不方便可以提出申請。同意後會自動更新學生的偏好時段並標記為
+          學生在<b>學生端</b>看到分班結果後，若時段不方便可以提出申請。同意後會自動更新學生的編號時段並標記為
           <b>必排</b>；不論同意與否，回覆都會顯示在學生端。
         </div>
       </div>
@@ -152,6 +150,7 @@ export function RequestsView() {
             <tr>
               <th>申請時間</th>
               <th>學生</th>
+              <th>季別</th>
               <th>目前時段</th>
               <th>申請調整到</th>
               <th>原因</th>
@@ -162,7 +161,7 @@ export function RequestsView() {
           <tbody>
             {list.length === 0 && (
               <tr>
-                <td colSpan={7} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                <td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 24 }}>
                   目前沒有學生的調整申請
                 </td>
               </tr>
@@ -175,6 +174,7 @@ export function RequestsView() {
                   <br />
                   <span className="mono small muted">{r.student}</span>
                 </td>
+                <td className="small nw">{r.term}</td>
                 <td className="small">{slotText(r.from)}</td>
                 <td className="small">
                   <b>{slotText(r.want)}</b>

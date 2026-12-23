@@ -1,34 +1,38 @@
 // 學生端：登入後只看得到自己的課表與分班結果，可以提出／撤回調整時段申請
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
+  courseTime,
   DAYS,
   hs,
-  SLOT_CODES,
+  levelName,
+  slotCodesOf,
+  slotLabel,
   STUDENT_TYPES,
   studentRequestSchema,
+  weeklyHours,
   type Me,
+  type Program,
   type StudentHome,
   type StudentRequest,
 } from '@sched/shared'
 import { api } from '../../lib/api'
-import { greet } from '../../lib/date'
-import { Header } from '../../layout/Layout'
+import { greet, slash } from '../../lib/date'
+import { Header, MenuPanel, Side, StudentTools, useMenu } from '../../layout/Layout'
 import { Footer } from '../../layout/Footer'
-import { useSession, useSetUser } from '../../state/session'
+import { homeQuery } from '../../state/queries'
 import { run } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { NoticeList } from '../../ui/NoticeList'
 import { closeModal, confirmBox, toast } from '../../ui/store'
-import { openPasswordModal, openProfileModal } from '../account/AccountModals'
 import { Options } from '../common'
 
-const KEY = ['my']
-const useHome = () => useQuery({ queryKey: KEY, queryFn: () => api.get<StudentHome>('/my'), staleTime: 30e3 })
+const KEY = homeQuery.queryKey
+const useHome = () => useQuery(homeQuery)
 
-const levelText = (lv: string) => (/^[A-H]$/.test(lv) ? `${lv} 級` : '分級中')
-const slotText = (code: string) => (SLOT_CODES[code] ? `${code}・${SLOT_CODES[code]}` : code || '未填寫')
+const levelText = (lv: string) => (lv === '—' ? '分級中' : levelName(lv))
+const slotText = (code: string, p: Program) => (slotCodesOf(p)[code] ? slotLabel(code, p) : '未填寫')
 const STATUS_CHIP: Record<StudentRequest['status'], string> = { 待審核: 'amb', 已同意: '', 未同意: 'red' }
 
 function Loading({ text = '載入中…' }: { text?: string }) {
@@ -41,10 +45,11 @@ function Loading({ text = '載入中…' }: { text?: string }) {
 
 /** 一週課表：列＝整點、欄＝週一到週五（有週六的課才多一欄） */
 function WeekTable({ courses }: { courses: StudentHome['courses'] }) {
-  const days = courses.some((c) => c.day === 6) ? 6 : 5
+  const days = Math.max(5, ...courses.flatMap((c) => c.days))
   const hours = Array.from({ length: 10 }, (_, i) => 8 + i)
-  const at = (day: number, h: number) => courses.find((c) => c.day === day && c.start === h)
-  const covered = (day: number, h: number) => courses.some((c) => c.day === day && h > c.start && h < c.start + c.dur)
+  const at = (day: number, h: number) => courses.find((c) => c.days.includes(day) && c.start === h)
+  const covered = (day: number, h: number) =>
+    courses.some((c) => c.days.includes(day) && h > c.start && h < c.start + c.dur)
   return (
     <div className="scroll stu-week">
       <table className="stu-tt" aria-label="本季每週課表">
@@ -82,13 +87,13 @@ function WeekTable({ courses }: { courses: StudentHome['courses'] }) {
   )
 }
 
-function RequestItem({ r, onCancel }: { r: StudentRequest; onCancel?: () => void }) {
+function RequestItem({ r, p, onCancel }: { r: StudentRequest; p: Program; onCancel?: () => void }) {
   return (
     <div className={'stu-req ' + (r.status === '待審核' ? 'wait' : r.status === '已同意' ? 'ok' : 'no')}>
       <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
         <span className={'chip ' + STATUS_CHIP[r.status]}>{r.status}</span>
         <b>
-          {slotText(r.from)} → {slotText(r.want)}
+          {slotText(r.from, p)} → {slotText(r.want, p)}
         </b>
         <span className="small muted right">申請時間 {r.createdAt}</span>
       </div>
@@ -125,13 +130,16 @@ function HomePage({ h }: { h: StudentHome }) {
     const d = await api.post<StudentHome>('/my/notices/read').catch(() => null)
     if (d) qc.setQueryData(KEY, d)
   }, [qc])
-  const hours = h.courses.reduce((n, c) => n + c.dur, 0)
+  const p = h.term.program
+  const hours = h.courses.reduce((n, c) => n + weeklyHours(c), 0)
   const last = h.requests[0]
   return (
     <>
       <div className="ph">
         {s.zh}（{s.en}）同學，{greet()}
-        <span className="sub">{h.term}</span>
+        <span className="sub">
+          {h.term.id}・{slash(h.term.start)}–{slash(h.term.end)}
+        </span>
       </div>
       <div className="kpi">
         <div>
@@ -141,7 +149,7 @@ function HomePage({ h }: { h: StudentHome }) {
         </div>
         <div>
           <span>身分</span>
-          <b style={{ fontSize: 26 }}>{STUDENT_TYPES[s.type].label}</b>
+          <b>{STUDENT_TYPES[s.type].label}</b>
           <small>
             {s.nat}
             {s.special ? `・${s.special}` : ''}
@@ -154,8 +162,8 @@ function HomePage({ h }: { h: StudentHome }) {
         </div>
         <div>
           <span>上課時段</span>
-          <b style={{ fontSize: 22 }}>{s.code || '—'}</b>
-          <small>{SLOT_CODES[s.code] ?? '尚未安排'}</small>
+          <b>{s.code ? '時段 ' + s.code : '—'}</b>
+          <small>{slotCodesOf(p)[s.code] ?? '尚未安排'}</small>
         </div>
       </div>
       {last && last.status !== '待審核' && (
@@ -167,7 +175,7 @@ function HomePage({ h }: { h: StudentHome }) {
           <Icon n={last.status === '已同意' ? 'check' : 'info'} c={last.status === '已同意' ? '#28737d' : '#b83a2e'} />
           <div>
             <b>
-              你的調整時段申請{last.status}：{slotText(last.want)}
+              你的調整時段申請{last.status}：{slotText(last.want, p)}
             </b>
             <br />
             承辦回覆：{last.reply}
@@ -183,7 +191,7 @@ function HomePage({ h }: { h: StudentHome }) {
         <div className="note" style={{ marginBottom: 18 }} id="reqPending">
           <Icon n="clockFill" c="#28737d" />
           <div>
-            <b>調整時段申請審核中：{slotText(last.want)}</b>
+            <b>調整時段申請審核中：{slotText(last.want, p)}</b>
             <br />
             承辦人員回覆後，結果會顯示在這裡。
           </div>
@@ -206,13 +214,17 @@ function HomePage({ h }: { h: StudentHome }) {
                     <span className="mono small">{c.code}</span>
                   </div>
                   <p>
-                    <Icon n="clock" c="#4a5b66" /> {DAYS[c.day - 1]} {hs(c.start)}–{hs(c.start + c.dur)}（{c.dur} 小時）
+                    <Icon n="clock" c="#4a5b66" />
+                    <span>
+                      <span className="nw">{courseTime(c)}</span>
+                      <span className="nw">（每週 {weeklyHours(c)} 小時）</span>
+                    </span>
                   </p>
                   <p>
                     <Icon n="room" c="#4a5b66" /> {c.roomName}
                   </p>
                   <p>
-                    <Icon n="user" c="#4a5b66" /> {c.teacher} 老師
+                    <Icon n="user" c="#4a5b66" /> {c.teacher ? c.teacher + ' 老師' : '教師安排中'}
                   </p>
                 </div>
               ))}
@@ -234,7 +246,7 @@ function HomePage({ h }: { h: StudentHome }) {
         <div className="stu-pref">
           <div>
             <span className="small muted">報名時的偏好時段</span>
-            <b>{slotText(s.code)}</b>
+            <b>{slotText(s.code, p)}</b>
           </div>
           <div>
             <span className="small muted">已確認的時段需求</span>
@@ -265,7 +277,8 @@ function RequestsPage({ h }: { h: StudentHome }) {
   const qc = useQueryClient()
   const s = h.student
   const pending = h.requests.find((r) => r.status === '待審核')
-  const options = Object.keys(SLOT_CODES).filter((k) => k !== s.code)
+  const p = h.term.program
+  const options = Object.keys(slotCodesOf(p)).filter((k) => k !== s.code)
   const [want, setWant] = useState('')
   const [reason, setReason] = useState('')
   const [err, setErr] = useState('')
@@ -289,7 +302,7 @@ function RequestsPage({ h }: { h: StudentHome }) {
   const cancel = async (r: StudentRequest) => {
     const ok = await confirmBox({
       title: '撤回申請',
-      msg: `確定要撤回「改到 ${slotText(r.want)}」的申請嗎？`,
+      msg: `確定要撤回「改到 ${slotText(r.want, p)}」的申請嗎？`,
       okText: '確認撤回',
     })
     if (!ok) return
@@ -307,7 +320,7 @@ function RequestsPage({ h }: { h: StudentHome }) {
         <div className="stu-pref" style={{ marginBottom: 18 }}>
           <div>
             <span className="small muted">目前的上課時段</span>
-            <b>{slotText(s.code)}</b>
+            <b>{slotText(s.code, p)}</b>
           </div>
           <div>
             <span className="small muted">本季課程</span>
@@ -335,7 +348,7 @@ function RequestsPage({ h }: { h: StudentHome }) {
               <label htmlFor="rqWant">想調整到的時段</label>
               <select className="in" id="rqWant" value={want} onChange={(e) => setWant(e.target.value)}>
                 <option value="">請選擇時段</option>
-                <Options items={options.map((k) => [k, slotText(k)] as [string, string])} />
+                <Options items={options.map((k) => [k, slotText(k, p)] as [string, string])} />
               </select>
             </div>
             <div className="fld">
@@ -374,7 +387,7 @@ function RequestsPage({ h }: { h: StudentHome }) {
         <h2>[申請紀錄]</h2>
         {h.requests.length ? (
           h.requests.map((r) => (
-            <RequestItem key={r.id} r={r} onCancel={r.status === '待審核' ? () => cancel(r) : undefined} />
+            <RequestItem key={r.id} r={r} p={p} onCancel={r.status === '待審核' ? () => cancel(r) : undefined} />
           ))
         ) : (
           <p className="muted">目前沒有申請紀錄。</p>
@@ -384,107 +397,58 @@ function RequestsPage({ h }: { h: StudentHome }) {
   )
 }
 
-function StudentNav({ open, onClose, me }: { open: boolean; onClose: () => void; me: Me }) {
-  const nav = useNavigate()
-  const loc = useLocation()
-  const setUser = useSetUser()
-  const session = useSession()
-  const qc = useQueryClient()
-  const logout = async () => {
-    onClose()
-    await api.post('/auth/logout').catch(() => null)
-    qc.removeQueries({ queryKey: KEY })
-    setUser(null)
-    nav('/login')
-    toast('已安全登出')
-  }
-  const switchAdmin = async () => {
-    onClose()
-    const acc = session.data?.demoAccounts[0]
-    if (!acc) return
-    try {
-      await api.post('/auth/logout')
-      qc.removeQueries({ queryKey: KEY })
-      const r = await api.post<{ user: Me }>('/auth/login', { username: acc.username, password: acc.password })
-      setUser(r.user)
-      nav('/students/requests')
-      toast(`已切換為管理者：${acc.name} 老師`)
-    } catch (e) {
-      toast(e instanceof Error ? e.message : '切換失敗')
-      setUser(null)
-    }
-  }
-  const items: [string, Parameters<typeof Icon>[0]['n'], string][] = [
-    ['/my', 'calendar', '我的課表與分班'],
-    ['/my/requests', 'swap', '申請調整時段'],
-  ]
-  const link = (label: string, icon: Parameters<typeof Icon>[0]['n'], fn: () => void) => (
-    <a
-      href="#"
-      onClick={(e) => {
-        e.preventDefault()
-        onClose()
-        fn()
-      }}
-    >
-      <Icon n={icon} />
-      {label}
-    </a>
-  )
+const NAV = [
+  ['/my', 'calendar', '我的課表與分班'],
+  ['/my/requests', 'swap', '申請調整時段'],
+] as const
+
+function Links({ onPick, span }: { onPick?: () => void; span?: boolean }) {
   return (
     <>
-      <div className="navmask" id="navMask" hidden={!open} onClick={onClose} />
-      <nav className="navpanel" id="navPanel" hidden={!open} aria-label="功能選單">
-        <div className="np-user">
-          <span className="av">{me.name[0]}</span>
-          <div className="np-who">
-            <b>{me.name} 同學</b>
-            <small>學生・{me.username}</small>
-          </div>
-        </div>
-        <div className="np-links">
-          {items.map(([to, i, label]) => (
-            <NavLink key={to} to={to} end className={loc.pathname === to ? 'on' : ''} onClick={onClose}>
-              <Icon n={i} />
-              {label}
-            </NavLink>
-          ))}
-        </div>
-        <div className="np-links np-sm">
-          {link('個人設定', 'user', () => openProfileModal(me))}
-          {link('變更密碼', 'lock', () => openPasswordModal(setUser))}
-        </div>
-        <div className="np-links np-sm np-demo">
-          <span className="np-cap">示範用</span>
-          {link('切換為管理者（林佩君）', 'swap', switchAdmin)}
-        </div>
-        <div className="np-links np-sm np-out">{link('登出', 'logout', logout)}</div>
-      </nav>
+      {NAV.map(([to, i, label]) => (
+        <NavLink key={to} to={to} end className={({ isActive }) => (isActive ? 'on' : '')} onClick={onPick}>
+          <Icon n={i} />
+          {span ? <span>{label}</span> : label}
+        </NavLink>
+      ))}
     </>
   )
 }
 
-function StudentLayout({ me, children }: { me: Me; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+function StudentLayout({ me, dot, children }: { me: Me; dot: boolean; children: ReactNode }) {
+  const [open, setOpen] = useMenu()
   const loc = useLocation()
+  const close = () => setOpen(false)
   useEffect(() => {
     setOpen(false)
     closeModal()
     window.scrollTo(0, 0)
-  }, [loc.pathname])
-  useEffect(() => {
-    document.documentElement.classList.toggle('navopen', open)
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [open])
+  }, [loc.pathname, setOpen])
   return (
     <>
-      <Header logged home="/my" onMenu={() => setOpen((v) => !v)} menuOpen={open} />
-      <StudentNav open={open} onClose={() => setOpen(false)} me={me} />
-      <main id="main" className="stu-main">
-        {children}
-      </main>
+      <Header
+        logged
+        home="/my"
+        onMenu={() => setOpen((v) => !v)}
+        menuOpen={open}
+        dot={dot}
+        tools={<StudentTools me={me} />}
+      />
+      <MenuPanel open={open} onClose={close} name={me.name + ' 同學'} role={`學生・${me.username}`}>
+        <div className="np-links">
+          <Links onPick={close} />
+        </div>
+      </MenuPanel>
+      <div className="shell">
+        <Side>
+          <div className="navgrp">
+            <Links span />
+          </div>
+        </Side>
+        <main id="main" className="stu-main">
+          {children}
+        </main>
+      </div>
       <Footer />
     </>
   )
@@ -503,5 +467,9 @@ export default function StudentApp({ me }: { me: Me }) {
         <Route path="*" element={<Navigate to="/my" replace />} />
       </Routes>
     )
-  return <StudentLayout me={me}>{body}</StudentLayout>
+  return (
+    <StudentLayout me={me} dot={!!q.data?.notices.some((n) => !n.read)}>
+      {body}
+    </StudentLayout>
+  )
 }

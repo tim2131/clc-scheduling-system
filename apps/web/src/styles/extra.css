@@ -53,20 +53,139 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
-/* ===== 平板、手機：放不下的資料表改成卡片（ui/tableCards.ts 判斷並加上 .tbl-cards） ===== */
-.scroll.scroll-cards { overflow-x: visible; }
-.tbl.tbl-cards, .tbl.tbl-cards tbody, .tbl.tbl-cards tr, .tbl.tbl-cards td { display: block; width: 100%; }
-.tbl.tbl-cards thead { display: none; }
-.tbl.tbl-cards tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.tbl.tbl-cards tbody tr { border: 1px solid var(--line, #dde3e2); border-radius: 10px; padding: 8px 14px; background: #fff !important; }
-.tbl.tbl-cards td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0 !important; border: 0 !important; text-align: right !important; white-space: normal !important; min-width: 0; }
-.tbl.tbl-cards td::before { content: attr(data-label); flex: none; text-align: left; color: var(--muted, #6b7877); font-size: 13px; white-space: nowrap; }
-.tbl.tbl-cards td[data-label='']::before { content: none; }
-.tbl.tbl-cards td[data-label=''] { justify-content: flex-start; }
-.tbl.tbl-cards td + td { border-top: 1px dashed var(--line, #e6ebea) !important; }
-.tbl.tbl-cards td .ops, .tbl.tbl-cards td.ops { flex-wrap: wrap; justify-content: flex-end; }
-.tbl.tbl-cards td:empty { display: none; }
+/* 只給螢幕閱讀器的文字 */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+fieldset.plain {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset.plain > legend {
+  padding: 0;
+}
+.temppw {
+  margin: 18px 0;
+  font:
+    600 20px ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+a.nt {
+  color: inherit;
+  text-decoration: none;
+}
 /* 平板：週行事曆、教師課表直接排滿寬度（不用左右滑）；手機維持可左右滑或改看日檢視 */
 @media (min-width: 761px) and (max-width: 1099px) {
-  .calwrap .cal, .calwrap .gcal { min-width: 0; }
+  .calwrap .cal,
+  .calwrap .gcal {
+    min-width: 0;
+  }
+}
+
+/* 等待畫面：0.3 秒後才淡入，很快就載好時看不到，不會閃一下 */
+.loadp {
+  padding: 40px;
+  text-align: center;
+  opacity: 0;
+  animation: loadin 0.25s 0.3s forwards;
+}
+@keyframes loadin {
+  to {
+    opacity: 1;
+  }
+}
+/* 數字卡下方的說明維持一般字重 */
+.kpi small span {
+  font: inherit;
+}
+.rules p {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.rules p > svg,
+.rules p > .i {
+  flex: none;
+  margin-top: 0.3em;
+}
+
+.stu-main .kpi b {
+  font-size: 28px;
+}
+/* 手機：頁籤維持一行，放不下時左右滑 */
+@media (max-width: 760px) {
+  .stu-main .kpi b {
+    font-size: 22px;
+  }
+  .tabs {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tabs button {
+    flex: none;
+    padding-left: 11px;
+    padding-right: 11px;
+    white-space: nowrap;
+  }
+  .login-tabs button {
+    flex: 1 1 auto;
+  }
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+/* 雙擊卡片是「排入」，不要選到文字 */
+.bl [data-t],
+.bl [data-r],
+.bl [data-s] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 有「復原」提示時，訊息往上移，兩個不重疊 */
+.toast:has(~ .gsnack) {
+  margin-bottom: 70px;
+}
+
+html.dz .kpi small span {
+  font: inherit;
+}
+.lv {
+  white-space: nowrap;
+}
+/* 英文字串較長，允許在字與字之間換行 */
+@media (max-width: 760px) {
+  html:lang(en) .nw {
+    white-space: normal;
+  }
+}
+
+/* 總覽的教師時數：姓名、長條、時數、狀態；英文姓名較長 */
+.tl2.hours {
+  grid-template-columns: 70px minmax(0, 1fr) 60px 70px;
+}
+html:lang(en) .tl2.hours {
+  grid-template-columns: 112px minmax(0, 1fr) 48px 78px;
 }

@@ -1,5 +1,16 @@
 import { useState } from 'react'
-import { DAYS, EQUIPMENT, HOURS, hl, hs, overlap, roomSchema, TERM, type Room } from '@sched/shared'
+import {
+  DAYS,
+  EQUIPMENT,
+  hl2,
+  HOURS,
+  hs,
+  overlap,
+  roomSchema,
+  weeklyHours,
+  type Course,
+  type Room,
+} from '@sched/shared'
 import { api } from '../../lib/api'
 import { downloadXlsx } from '../../lib/export'
 import { run, useData, usePatch, type Data } from '../../state/data'
@@ -10,8 +21,20 @@ import { FieldError, Options } from '../common'
 import { FilterPanel } from '../courses/CoursesPage'
 
 const WEEK_HOURS = 50 // 每日開放 10 小時、週一至週五
+/** 教室是各課程類別共用的：同一段期間其他類別的課也算進來 */
+const inUse = (d: Data): Course[] => [...d.list, ...d.others]
 const roomUse = (d: Data, r: Room) =>
-  d.courses.filter((c) => c.term === TERM && c.room === r.id).reduce((a, c) => a + c.dur, 0)
+  inUse(d)
+    .filter((c) => c.room === r.id)
+    .reduce((a, c) => a + weeklyHours(c), 0)
+/** 表頭用的簡短設備名稱 */
+const EQUIP_SHORT: Record<string, string> = {
+  多媒體設備: '多媒體',
+  投影機: '投影機',
+  '電腦/筆電': '電腦',
+  白板: '白板',
+  錄音設備: '錄音',
+}
 const useColor = (pct: number) => (pct > 70 ? '#d35014' : pct > 40 ? '#28737d' : '#8fbfb8')
 
 function RoomForm({ room }: { room?: Room }) {
@@ -124,10 +147,11 @@ function RoomForm({ room }: { room?: Room }) {
 
 function UsageBody() {
   const d = useData()
+  const all = inUse(d)
   const rows = d.rooms
     .map((r) => {
       const per = [1, 2, 3, 4, 5, 6, 7].map((day) =>
-        d.courses.filter((c) => c.term === TERM && c.room === r.id && c.day === day).reduce((a, c) => a + c.dur, 0),
+        all.filter((c) => c.room === r.id && c.days.includes(day)).reduce((a, c) => a + c.dur, 0),
       )
       const tot = per.reduce((a, b) => a + b, 0)
       return { r, per, tot, pct: Math.round((tot / WEEK_HOURS) * 100) }
@@ -139,7 +163,7 @@ function UsageBody() {
     <>
       <div className="mb">
         <div className="row" style={{ marginBottom: 12 }}>
-          <span className="chip gy">{TERM}</span>
+          <span className="chip gy">{d.term}</span>
           <span className="small muted">以每日開放 10 小時、週一至週五 50 小時為基準計算</span>
         </div>
         <h3>使用率排行</h3>
@@ -226,13 +250,13 @@ export default function RoomsPage() {
   const [draft, setDraft] = useState(empty)
   const [f, setF] = useState(empty)
   const l = d.rooms.filter((r) => r.cap >= Number(f.cap) && (f.eq === '全部' || r.eq.includes(f.eq)))
-  const cur = d.courses.filter((c) => c.term === TERM)
+  const cur = inUse(d)
   const free =
     f.day && f.hr
       ? d.rooms.filter(
           (r) =>
             r.st === '正常' &&
-            !cur.some((c) => c.room === r.id && overlap(c, { day: Number(f.day), start: Number(f.hr), dur: 1 })),
+            !cur.some((c) => c.room === r.id && overlap(c, { days: [Number(f.day)], start: Number(f.hr), dur: 1 })),
         )
       : null
 
@@ -310,7 +334,7 @@ export default function RoomsPage() {
               value={draft.hr}
               onChange={(e) => setDraft({ ...draft, hr: e.target.value })}
             >
-              <Options placeholder="請選擇" items={HOURS.slice(0, -1).map((h) => [String(h), hl(h)] as const)} />
+              <Options placeholder="請選擇" items={HOURS.slice(0, -1).map((h) => [String(h), hl2(h)] as const)} />
             </select>,
           ],
         ]}
@@ -318,7 +342,7 @@ export default function RoomsPage() {
       {free && (
         <div className="panel">
           <h2>
-            {DAYS[Number(f.day) - 1]} {hl(Number(f.hr))} 可用教室（{free.length} 間）
+            {DAYS[Number(f.day) - 1]} {hl2(Number(f.hr))} 可用教室（{free.length} 間）
           </h2>
           <div className="row">
             {free.length ? (
@@ -351,13 +375,7 @@ export default function RoomsPage() {
           <button
             className="btn sm blue"
             id="rExp"
-            onClick={() =>
-              openExportPreview(
-                '教室分配表',
-                'Excel',
-                [...cur].sort((a, b) => a.room.localeCompare(b.room)),
-              )
-            }
+            onClick={() => openExportPreview('教室分配表', 'Excel', d.list, 'room')}
           >
             <Icon n="export" /> 匯出教室分配表
           </button>
@@ -371,18 +389,29 @@ export default function RoomsPage() {
           </button>
         </div>
         <div className="scroll">
-          <table className="tbl z">
+          <table className="tbl z rmtbl ctbl">
             <thead>
               <tr>
-                <th>教室名稱</th>
-                <th>教室編號</th>
-                <th style={{ textAlign: 'right' }}>容納人數</th>
-                <th>地點／大樓</th>
-                <th>設備清單</th>
-                <th>開放使用時段</th>
-                <th>維護狀態</th>
-                <th style={{ minWidth: 160 }}>本週使用率</th>
-                <th>操作</th>
+                <th rowSpan={2}>教室名稱</th>
+                <th rowSpan={2}>編號</th>
+                <th rowSpan={2} className="ctr">
+                  容納人數
+                </th>
+                <th rowSpan={2}>地點／大樓</th>
+                <th colSpan={EQUIPMENT.length} className="eqh">
+                  設備清單
+                </th>
+                <th rowSpan={2}>開放使用時段</th>
+                <th rowSpan={2}>維護狀態</th>
+                <th rowSpan={2}>本週使用率</th>
+                <th rowSpan={2}>操作</th>
+              </tr>
+              <tr className="eqr">
+                {EQUIPMENT.map((e) => (
+                  <th key={e} className="eqc">
+                    {EQUIP_SHORT[e]}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -391,34 +420,47 @@ export default function RoomsPage() {
                 const pct = Math.round((u / WEEK_HOURS) * 100)
                 return (
                   <tr key={r.id}>
-                    <td>
+                    <td className="ttl">
                       <b>{r.name}</b>
                     </td>
-                    <td>{r.id}</td>
-                    <td style={{ textAlign: 'right' }}>{r.cap}</td>
-                    <td>{r.bld}</td>
-                    <td>
-                      {r.eq.map((e) => (
-                        <span key={e} className="chip mt" style={{ fontSize: 12 }}>
-                          {e}{' '}
-                        </span>
-                      ))}
+                    <td data-l="編號">{r.id}</td>
+                    <td className="ctr" data-l="容納人數">
+                      {r.cap}
                     </td>
-                    <td className="small">{r.open}</td>
-                    <td>
+                    <td data-l="地點">{r.bld}</td>
+                    {EQUIPMENT.map((e, i) => (
+                      <td key={e} className={'eqc' + (i ? '' : ' f')}>
+                        {r.eq.includes(e) ? (
+                          <span className="eqy" title={e} role="img" aria-label={'有' + e}>
+                            <Icon n="check" />
+                          </span>
+                        ) : (
+                          <span className="eqn" role="img" aria-label={'無' + e}>
+                            –
+                          </span>
+                        )}
+                      </td>
+                    ))}
+                    <td className="mo" data-l="設備">
+                      {r.eq.join('、') || '—'}
+                    </td>
+                    <td data-l="開放時段">{r.open}</td>
+                    <td data-l="維護狀態">
                       <span className={'pill ' + (r.st === '正常' ? 'p-ok' : r.st === '停用' ? 'p-draft' : 'p-amb')}>
                         {r.st}
                       </span>
                     </td>
-                    <td>
-                      <div className="bar">
-                        <i style={{ width: Math.min(100, pct) + '%', background: useColor(pct) }} />
+                    <td data-l="本週使用率" className="use">
+                      <div>
+                        <div className="bar">
+                          <i style={{ width: Math.min(100, pct) + '%', background: useColor(pct) }} />
+                        </div>
+                        <span className="small">
+                          {u}／{WEEK_HOURS} 小時（{pct}%）
+                        </span>
                       </div>
-                      <span className="small">
-                        {u} 小時／50（{pct}%）
-                      </span>
                     </td>
-                    <td>
+                    <td className="opc">
                       <div className="ops">
                         <button
                           className="btn xs"
@@ -464,7 +506,9 @@ export default function RoomsPage() {
                     <b>{r.name}</b>
                   </td>
                   {[1, 2, 3, 4, 5, 6, 7].map((day) => {
-                    const cs = cur.filter((c) => c.room === r.id && c.day === day).sort((a, b) => a.start - b.start)
+                    const cs = cur
+                      .filter((c) => c.room === r.id && c.days.includes(day))
+                      .sort((a, b) => a.start - b.start)
                     const cf = cs.some(d.isConf)
                     return (
                       <td key={day} style={{ background: cf ? '#fbe6e3' : cs.length ? '#e3efee' : '#fff' }}>
@@ -485,7 +529,7 @@ export default function RoomsPage() {
             </tbody>
           </table>
         </div>
-        <p className="small muted">綠色：已排課；紅色：衝堂。</p>
+        <p className="small muted">綠色：已排課；紅色：衝堂。含同期間其他課程類別的占用。</p>
       </div>
     </>
   )

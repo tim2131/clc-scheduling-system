@@ -1,26 +1,48 @@
 // 前後端共用的資料型別。欄位名稱沿用原型，方便對照移植。
-import type { CourseStatus, CourseType, RequestStatus, Role, StudentType } from './constants'
+import type { CourseStatus, CourseType, Program, RequestStatus, Role, StaffRole, StudentType } from './constants'
+
+/** 季別／期別：四季班的一季、暑期短期班的一期、遊學團的一梯 */
+export interface Term {
+  /** 名稱同時是編號，例如「2027冬季班」 */
+  id: string
+  program: Program
+  /** 開課日、結束日（含），YYYY-MM-DD；管理者可在「季別行事曆」修改 */
+  start: string
+  end: string
+  weeks: number
+  /** current＝本季；open＝可排課；closed＝還沒開放（要先發佈前一季） */
+  state: 'current' | 'open' | 'closed'
+}
+
+/** 重複設定；until、count 都是 null 時跟著季別行事曆的結束日 */
+export interface Repeat {
+  rule: '每週' | '每兩週' | '不重複'
+  until: string | null
+  count: number | null
+}
 
 export interface Course {
   id: string
+  /** 所屬季別（Term.id） */
   term: string
   type: CourseType
   name: string
-  /** 級數 A–H；選修課為 "—" */
+  /** 級數 A–I；遊學團為 "T"；選修課為 "—" */
   level: string
-  /** 1 = 週一 … 7 = 週日 */
-  day: number
+  /** 上課日，1 = 週一 … 7 = 週日；小班課程是 [1,2,3,4,5] */
+  days: number[]
   /** 開始整點 8–17 */
   start: number
-  /** 時數 1–4 */
+  /** 每次上課時數 1–4 */
   dur: number
+  /** 空字串 = 待指派 */
   teacher: string
   room: string
   cap: number
   students: string[]
-  repeat: string
+  repeat: Repeat
   status: CourseStatus
-  /** 以下三個欄位由 recode() 推導 */
+  /** 以下四個欄位由 recode() 推導 */
   slot: number
   sec: number
   grp: string | null
@@ -37,15 +59,20 @@ export interface Teacher {
   name: string
   title: string
   type: '專任' | '兼任'
-  /** 每週時數上限 */
+  /** 每週基本授課時數；超過會提醒 */
   base: number
-  /** 可授級數 */
+  /** 每週總時數上限 */
+  max: number
+  /** 可配合線上授課 */
+  online: boolean
+  /** 可授課級數（A–I，可複選） */
   lv: string[]
-  /** 開課志願 1–3；null = 無回應 */
+  /** 開課志願 1–5，只記課程名稱；null = 無回應，空陣列 = 只填了其他志願 */
   wishes: string[] | null
+  /** 其他志願（不限科目清單） */
   others: string[]
-  /** 可上課時段，格式 "星期-整點"，例如 "1-8" */
-  avail: string[]
+  /** 志願送出時間；管理者代填時為 null */
+  wishAt: string | null
   hist: TeachHistory[]
   active: boolean
   /** 不在本系統排的其他課時數（原型的 EXTRA） */
@@ -60,31 +87,43 @@ export interface ForcedSlot {
 /** [分類, 內容] */
 export type StudentNote = [string, string]
 
+/** 學生在某一季的資料：基本資料來自 students，其餘來自該季的 enrollments */
 export interface Student {
   id: string
   zh: string
   en: string
   nat: string
+  /** 特殊身分；遊學團為團別 */
+  special: string
+  /** 報名時間 */
+  enroll: string
+  notes: StudentNote[]
+  /** [季別, 級數]，新到舊 */
+  hist: [string, string][]
+  /** 入學季度 */
+  entry: string
+  active: boolean
+  /** 以下是這一季的報名資料 */
+  term: string
+  /** 判定級數；"—" = 尚未判定，"T" = 遊學團不分級 */
   level: string
-  sec: number
+  /** 編號時段 1–4 */
   code: string
   type: StudentType
   /** 回流生空了幾季 */
   gap: number
-  special: string
-  enroll: string
-  pref: string
   forced: ForcedSlot | null
-  notes: StudentNote[]
   tests: { listen: number; read: number; total: number }
   hours: number
   att: number
-  /** [季別, 級數] */
-  hist: [string, string][]
-  judge: string
+  /** 系統依測驗成績建議的級數 */
   sug: string
-  active: boolean
-  entry: string
+  judge: '尚未判定' | '待判定' | '判定完成' | '已同步'
+  /** 判定紀錄：誰、什麼時候、改判原因（和建議不同才有） */
+  judgeBy: string
+  judgeAt: string | null
+  judgeWhy: string
+  /** 續讀意願 */
   renew: string
 }
 
@@ -111,7 +150,7 @@ export interface Account {
   id: number
   username: string
   name: string
-  role: Role
+  roles: StaffRole[]
   teacherId: string | null
   status: '啟用' | '停用' | '首次登入待變更密碼' | '鎖定中'
   lastLoginAt: string | null
@@ -120,7 +159,8 @@ export interface Account {
 export interface Me {
   username: string
   name: string
-  role: Role
+  /** 可以有多種身分，權限合併 */
+  roles: Role[]
   teacherId: string | null
   /** 學生帳號對應的學號 */
   studentId?: string | null
@@ -131,18 +171,42 @@ export interface Settings {
   sort: 'enroll' | 'id' | 'name' | 'custom'
   sortCustomCont: boolean
   idleMinutes: number
-  nextTermPublished: boolean
-  [k: string]: unknown
+  /** 下一季規則：確定續讀自動分配、空 2 季以上重新分級 */
+  autoAssign: boolean
+  regradeGap: boolean
+  /** 志願序收集：截止日、是否開放 */
+  wishEnd: string
+  wishOpen: boolean
+  /** 時段意願與開班的決定：鍵為「季別|級數|時段」，值為班數、x（不開班）或 m＋時段（併入） */
+  openDecisions: Record<string, string>
+  /** 估算建議班數時，每班以幾人計算 */
+  planSize: number
+}
+
+/** 按過「請忽略」的提醒 */
+export interface IgnoredIssue {
+  key: string
+  label: string
+  by: string
+  at: string
 }
 
 /** 進入系統時一次取回的沙盒資料 */
 export interface Bootstrap {
   me: Me
+  /** 全部季別，以及這次回傳的學生名單屬於哪一季 */
+  terms: Term[]
+  term: string
+  /** 管理者拿到全部課程；老師只有自己的；分班老師只有班別對照需要的欄位 */
   courses: Course[]
   teachers: Teacher[]
+  /** 目前季別的學生；老師只拿到自己班上的學生 */
   students: Student[]
   rooms: Room[]
   settings: Settings
+  ignored: IgnoredIssue[]
+  /** 分班小組成員（學生級數頁顯示） */
+  placers: string[]
   /** 學生調整時段申請（只有管理者會拿到，老師是空陣列） */
   requests: StudentRequest[]
   /** 給目前登入老師的通知（管理者是空陣列） */
@@ -156,6 +220,8 @@ export interface Conflict {
   kind: '教室重複' | '教師重複' | '學生重複'
   /** 學生重複時的學號 */
   who?: string[]
+  /** 和其他類別（例如遊學團）共用教師、教室而衝堂 */
+  cross?: boolean
 }
 
 /** 學生在學生端提出的「調整時段」申請 */
@@ -164,9 +230,11 @@ export interface StudentRequest {
   student: string
   zh: string
   en: string
-  /** 申請當下的偏好時段代碼 */
+  /** 哪一季的申請 */
+  term: string
+  /** 申請當下的編號時段 */
   from: string
-  /** 想調整到的時段代碼 */
+  /** 想調整到的編號時段 */
   want: string
   reason: string
   status: RequestStatus
@@ -189,7 +257,7 @@ export interface StudentHome {
     code: string
     forced: ForcedSlot | null
   }
-  term: string
+  term: Term
   courses: {
     id: string
     /** 班別代碼，例如 A1-2 */
@@ -197,7 +265,7 @@ export interface StudentHome {
     name: string
     type: CourseType
     level: string
-    day: number
+    days: number[]
     start: number
     dur: number
     room: string
