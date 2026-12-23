@@ -1,13 +1,25 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { isValidElement, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { DAYS, hl, LEVELS, NEXT_TERM, overCap, TERM, timeLabel, type Course } from '@sched/shared'
+import {
+  CLASS_MIN,
+  COURSE_TYPES,
+  DAYS,
+  levelName,
+  LEVELS,
+  lowClass,
+  NO_LEVEL,
+  overCap,
+  timeLabel,
+  type Course,
+} from '@sched/shared'
 import { api } from '../../lib/api'
 import { run, useData, usePatch } from '../../state/data'
-import { setViewTerm, termShort, useViewTerm } from '../../state/view'
+import { pickTerm } from '../../layout/ProgramBar'
 import { Icon } from '../../ui/Icon'
-import { alertBox, closeModal, confirmBox, openModal, toast } from '../../ui/store'
+import { closeModal, confirmBox, openModal, toast } from '../../ui/store'
 import { openCourseView, openExportPreview } from '../calendar/CourseView'
 import { Options, usePager } from '../common'
+import { openConflicts } from '../issues'
 
 type Warn = { a: string; b: string; kind: string; codes: string[] }
 type CoursesRes = { courses: Course[]; warnings: Warn[] }
@@ -27,12 +39,12 @@ export function FilterPanel({
   extra?: ReactNode
 }) {
   return (
-    <div className="panel">
+    <div className="panel fpanel">
       <h2>[{title}]</h2>
       <div className="grid4">
         {fields.map(([l, f]) => (
           <div className="fld" key={l}>
-            <label>{l} :</label>
+            <label htmlFor={isValidElement<{ id?: string }>(f) ? f.props.id : undefined}>{l} :</label>
             {f}
           </div>
         ))}
@@ -53,7 +65,7 @@ export function FilterPanel({
 }
 
 function NotifyForm({ ids }: { ids: string[] }) {
-  const [msg, setMsg] = useState('本課程上課教室／時段已更新，請登入排課系統查看最新課表（學生帳號為學號）。')
+  const [msg, setMsg] = useState('本課程上課教室／時段已更新，請登入排課系統查看最新課表。')
   return (
     <>
       <div className="mb">
@@ -120,9 +132,9 @@ export default function CoursesPage() {
   const d = useData()
   const patch = usePatch()
   const nav = useNavigate()
-  const term = useViewTerm()
-  // 篩選欄位先改草稿，按「確認篩選」才生效（與原型相同）
-  const empty = { term, time: '', level: '', status: '全部狀態' }
+  const term = d.term
+  // 篩選欄位先改草稿，按「確認篩選」才生效
+  const empty = { time: '', level: '', status: '全部狀態', type: '' }
   const [draft, setDraft] = useState(empty)
   const [f, setF] = useState(empty)
   const [q, setQ] = useState('')
@@ -131,17 +143,20 @@ export default function CoursesPage() {
 
   const rows = useMemo(
     () =>
-      d.courses
+      d.list
         .filter(
           (c) =>
-            c.term === term &&
-            (!f.time || String(c.day) === f.time) &&
+            (!f.time || c.days.includes(Number(f.time))) &&
             (!f.level || c.level === f.level) &&
+            (!f.type || c.type === f.type) &&
             (f.status === '全部狀態' || c.status === f.status) &&
             (!q || (c.name + c.code + c.room).includes(q)),
         )
-        .sort((a, b) => a.day - b.day || a.start - b.start),
-    [d.courses, term, f, q],
+        .sort(
+          (a, b) =>
+            Number(a.type === '選修') - Number(b.type === '選修') || a.start - b.start || (a.code < b.code ? -1 : 1),
+        ),
+    [d.list, f, q],
   )
   const p = usePager(rows, 10, JSON.stringify(f) + q + term)
   const pageIds = p.items.map((c) => c.id)
@@ -205,23 +220,7 @@ export default function CoursesPage() {
           onDone={(r) => {
             patch.courses(r.courses)
             if (r.warnings.length) {
-              const byId = new Map(r.courses.map((c) => [c.id, c]))
-              alertBox(
-                '衝堂提醒',
-                <>
-                  更換後有 {r.warnings.length} 筆衝突：
-                  <br />
-                  {r.warnings.map((w, i) => {
-                    const a = byId.get(w.a)!
-                    return (
-                      <span key={i}>
-                        {DAYS[a.day - 1]} {hl(a.start)} {a.room}（{w.codes.join('、')}）{w.kind}
-                        <br />
-                      </span>
-                    )
-                  })}
-                </>,
-              )
+              openConflicts('衝堂提醒', `更換後有 ${r.warnings.length} 筆衝突：`, ids)
             } else toast('已批次更換教室')
           }}
         />
@@ -233,31 +232,22 @@ export default function CoursesPage() {
     <>
       <FilterPanel
         title="課程篩選"
-        onApply={() => {
-          setViewTerm(draft.term)
-          setF(draft)
-        }}
+        onApply={() => setF(draft)}
         onClear={() => {
-          const e = { ...empty, term }
-          setDraft(e)
-          setF(e)
+          setDraft(empty)
+          setF(empty)
           setQ('')
         }}
         fields={[
           [
-            '學期',
+            '季別',
             <select
               className="in"
               id="cfTerm"
-              value={draft.term}
-              onChange={(e) => setDraft({ ...draft, term: e.target.value })}
+              value={term}
+              onChange={(e) => pickTerm(d, d.termById(e.target.value)!, nav)}
             >
-              <Options
-                items={[
-                  [TERM, termShort(TERM)],
-                  ...(d.settings.nextTermPublished ? [[NEXT_TERM, termShort(NEXT_TERM)] as const] : []),
-                ]}
-              />
+              <Options items={d.terms.filter((t) => t.program === d.program).map((t) => t.id)} />
             </select>,
           ],
           [
@@ -279,7 +269,21 @@ export default function CoursesPage() {
               value={draft.level}
               onChange={(e) => setDraft({ ...draft, level: e.target.value })}
             >
-              <Options placeholder="請選擇級數" items={LEVELS.map((x) => [x, x + '級'] as const)} />
+              <Options
+                placeholder="請選擇級數"
+                items={(d.program === 'tour' ? [NO_LEVEL] : LEVELS).map((x) => [x, levelName(x)] as const)}
+              />
+            </select>,
+          ],
+          [
+            '課程類型',
+            <select
+              className="in"
+              id="cfTy"
+              value={draft.type}
+              onChange={(e) => setDraft({ ...draft, type: e.target.value })}
+            >
+              <Options placeholder="全部類型" items={COURSE_TYPES} />
             </select>,
           ],
           [
@@ -327,9 +331,11 @@ export default function CoursesPage() {
               執行
             </button>
           </span>
-          <Link className="btn tb ol2" to="/nextterm">
-            <Icon n="layers" /> 自動分配下一季
-          </Link>
+          {d.term === d.base.id && (
+            <Link className="btn tb ol2" to="/nextterm">
+              <Icon n="layers" /> 自動分配下一季
+            </Link>
+          )}
           <div className="search">
             <Icon n="search" />
             <input
@@ -359,7 +365,7 @@ export default function CoursesPage() {
                     }}
                   />
                 </th>
-                <th>學期</th>
+                <th>季別</th>
                 <th>課程名稱</th>
                 <th>學生人數</th>
                 <th>級數</th>
@@ -382,19 +388,27 @@ export default function CoursesPage() {
                         aria-label={'選取 ' + c.name + ' ' + c.code}
                       />
                     </td>
-                    <td>{termShort(c.term)}</td>
+                    <td>{c.term}</td>
                     <td>
                       {c.name}
-                      {c.type !== '必修' && <span className="chip gy"> {c.type === '選修' ? '選修' : '小班'}</span>}
+                      {c.type === '選修' && <span className="chip gy">選修</span>}
                     </td>
                     <td>
                       {c.type === '選修' ? '選課中' : c.students.length + '人'}
-                      {overCap(c, rm) && <span className="chip red"> 超過容納 {rm!.cap} 人</span>}
+                      {overCap(c, rm) ? (
+                        <span className="chip red">超過容納 {rm!.cap} 人</span>
+                      ) : (
+                        lowClass(c) && <span className="chip amb">未滿 {CLASS_MIN} 人</span>
+                      )}
                     </td>
                     <td>{c.type === '選修' ? '—' : c.code}</td>
                     <td>
                       {c.room}
-                      {d.isConf(c) && <span className="chip red"> 衝堂</span>}
+                      {d.isConf(c) && (
+                        <span className="chip red" style={{ marginLeft: 6 }}>
+                          衝堂
+                        </span>
+                      )}
                     </td>
                     <td>{timeLabel(c)}</td>
                     <td>

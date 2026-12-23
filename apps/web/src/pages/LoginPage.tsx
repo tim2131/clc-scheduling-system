@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { loginSchema } from '@sched/shared'
 import { api, ApiError } from '../lib/api'
-import { useSession, useSetUser } from '../state/session'
+import { canOpen, homeOf } from '../state/roles'
+import { useSession, useSignIn } from '../state/session'
 import { Icon } from '../ui/Icon'
 import { closeModal, openModal, toast } from '../ui/store'
-import type { Me } from '@sched/shared'
 
 // 首次登入改密碼時要用到剛輸入的密碼；只存在記憶體，重新整理就消失
 let lastPw = ''
@@ -46,21 +46,22 @@ function ForgotForm({ initial }: { initial: string }) {
   )
 }
 
-type RoleTab = 'admin' | 'teacher' | 'student'
+type RoleTab = 'admin' | 'teacher' | 'placer' | 'student'
 /** [身分, 分頁名稱, 對應的示範帳號序號, 說明] */
 const ROLE_TABS: [RoleTab, string, number, string][] = [
   ['admin', '管理者', 0, '排課老師：排課、管理師生與教室、審核學生的調整申請'],
-  ['teacher', '老師', 1, '授課老師：查看自己的課表、填寫開課志願、判定學生級數'],
-  ['student', '學生', 3, '學生：查看自己的分班結果與課表、申請調整上課時段'],
+  ['teacher', '老師', 1, '授課老師：查看自己的課表與課程、填寫開課志願與可授課級數'],
+  ['placer', '分班老師', 2, '分班老師：依測驗成績判定、批次修改學生級數'],
+  ['student', '學生', 4, '學生：查看自己的分班結果與課表、申請調整上課時段'],
 ]
 
 export function LoginPage() {
   const session = useSession()
-  const setUser = useSetUser()
+  const signIn = useSignIn()
   const nav = useNavigate()
   const loc = useLocation()
   const demo = session.data?.demoAccounts ?? []
-  // 依身分分頁登入（管理者／老師／學生），每個分頁都已帶入示範帳號，按「登入」即可
+  // 依身分分頁登入（管理者／老師／分班老師／學生），每個分頁都已帶入示範帳號，按「登入」即可
   const [tab, setTab] = useState<RoleTab>('admin')
   const acc = (t: RoleTab) => demo[ROLE_TABS.find((x) => x[0] === t)![2]]
   const [u, setU] = useState<string>(() => acc('admin')?.username ?? '')
@@ -81,20 +82,22 @@ export function LoginPage() {
     setBusy(true)
     setErr('')
     try {
-      const r = await api.post<{ user: Me }>('/auth/login', v.data)
+      // 改密碼的畫面要用，先記著（失敗也無妨，下次登入會蓋掉）
+      lastPw = password
+      const me = await signIn(username, password)
       try {
         if (remember) localStorage.setItem('rememberUser', username)
         else localStorage.removeItem('rememberUser')
       } catch {
         /* 略過 */
       }
-      lastPw = password
-      setUser(r.user)
-      if (!r.user.mustChangePassword) {
+      if (!me.mustChangePassword) {
         const from = (loc.state as { from?: string } | null)?.from
-        const home = r.user.role === 'student' ? '/my' : r.user.role === 'teacher' ? '/mine' : '/dashboard'
-        nav(from && from !== '/login' && r.user.role !== 'student' ? from : home, { replace: true })
-        setTimeout(() => toast(`歡迎回來，${r.user.name} ${r.user.role === 'student' ? '同學' : '老師'}`), 200)
+        const student = me.roles.includes('student')
+        // 原本要去的頁面，這個身分進得去才帶過去
+        const back = from && !student && canOpen(me, from.split('/')[1] ?? '') ? from : ''
+        nav(student ? '/my' : back || homeOf(me), { replace: true })
+        setTimeout(() => toast(`歡迎回來，${me.name} ${student ? '同學' : '老師'}`), 200)
       }
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : '登入失敗')

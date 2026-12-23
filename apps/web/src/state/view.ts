@@ -1,13 +1,14 @@
-// 跨頁共用的檢視狀態（目前檢視的學期），對應原型的 S.term
+// 目前檢視的季別：頁首下方的類別／季別切換列改這裡，各頁跟著換資料。空字串＝本季
 import { useSyncExternalStore } from 'react'
-import { TERM } from '@sched/shared'
 
-let term: string = TERM
+let term = ''
 const subs = new Set<() => void>()
 export const setViewTerm = (t: string) => {
+  if (t === term) return
   term = t
   subs.forEach((f) => f())
 }
+export const getViewTerm = () => term
 export const useViewTerm = () =>
   useSyncExternalStore(
     (f) => {
@@ -16,4 +17,3 @@ export const useViewTerm = () =>
     },
     () => term,
   )
-export const termShort = (t: string) => (t === TERM ? t.split('（')[0]! : t + '（預排）')

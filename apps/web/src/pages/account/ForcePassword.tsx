@@ -1,14 +1,16 @@
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
-import { useSetUser } from '../../state/session'
+import { useEnter, useSetUser } from '../../state/session'
 import { Icon } from '../../ui/Icon'
 import { toast } from '../../ui/store'
+import { homeOf } from '../../state/roles'
 import { lastLoginPassword } from '../LoginPage'
 import { PasswordForm } from './AccountModals'
 
 /** 首次登入：在登入頁位置顯示，改完密碼才能進系統 */
 export function ForcePassword() {
   const setUser = useSetUser()
+  const enter = useEnter()
   const nav = useNavigate()
   return (
     <div className="modal sm" style={{ animation: 'none' }}>
@@ -16,9 +18,9 @@ export function ForcePassword() {
       <PasswordForm
         force
         current={lastLoginPassword() || undefined}
-        onDone={(u) => {
-          setUser(u)
-          nav(u.role === 'teacher' ? '/mine' : '/dashboard', { replace: true })
+        onDone={async (u) => {
+          await enter(u)
+          nav(homeOf(u), { replace: true })
           toast('密碼已變更，歡迎使用')
         }}
       />

@@ -1,6 +1,20 @@
 // 輸入驗證：前端表單與後端 API 共用同一份規則
 import { z } from 'zod'
-import { EQUIPMENT, LEVELS, PASSWORD_RULE, SLOT_CODES, STUDENT_SORTS } from './constants'
+import {
+  ELECTIVES,
+  EQUIPMENT,
+  LEVELS,
+  MAX_OTHER_WISHES,
+  MAX_PARALLEL,
+  MAX_WISHES,
+  NO_LEVEL,
+  PASSWORD_RULE,
+  SLOT_KEYS,
+  STAFF_ROLES,
+  STUDENT_SORTS,
+  SUBJECTS,
+} from './constants'
+import { wishError } from './rules'
 
 const id = (max = 16) =>
   z
@@ -33,55 +47,69 @@ export const changePasswordSchema = z
   .refine((v) => v.next === v.confirm, { message: '兩次輸入的密碼不一致', path: ['confirm'] })
   .refine((v) => v.next !== v.current, { message: '新密碼不可與目前密碼相同', path: ['next'] })
 
+export const profileSchema = z.object({ name: name(16) })
 export const unlockSchema = z.object({ password: z.string().min(1, '請輸入密碼').max(PASSWORD_RULE.maxLength) })
 
-const timeFields = {
-  day: z.number().int().min(1).max(7),
+const ymd = z.iso.date('日期格式不正確')
+const termId = text(24).min(1, '請選擇季別')
+const courseLevel = z.enum([...LEVELS, NO_LEVEL, '—'])
+
+const days = z
+  .array(z.number().int().min(1).max(7))
+  .min(1, '至少要有一個上課日')
+  .max(7)
+  .transform((l) => [...new Set(l)].sort((a, b) => a - b))
+const repeat = z.object({
+  rule: z.enum(['每週', '每兩週', '不重複']),
+  until: ymd.nullable(),
+  count: z.number().int().min(1).max(30).nullable(),
+})
+const courseFields = {
+  name: name(32),
+  level: courseLevel,
+  days,
   start: z.number().int().min(8).max(17),
   dur: z.number().int().min(1).max(4),
+  teacher: id(8),
+  room: id(16),
+  cap: z.number().int().min(1).max(60),
+  students: z.array(id(12)).max(60),
+  repeat,
+  status: z.enum(['正常', '草稿']),
 }
 const endsInDay = (v: { start?: number; dur?: number }) =>
   v.start === undefined || v.dur === undefined || v.start + v.dur <= 18
+const END_MSG = { message: '課程結束時間不可超過 18:00', path: ['dur'] }
 
 export const courseCreateSchema = z
-  .object({
-    term: text(64).min(1),
-    type: z.enum(['必修', '小班', '選修']),
-    name: name(32),
-    level,
-    ...timeFields,
-    teacher: id(8),
-    room: id(16),
-    cap: z.number().int().min(1).max(60),
-    students: z.array(id(12)).max(60),
-    repeat: text(128),
-    status: z.enum(['正常', '草稿']),
-  })
-  .refine(endsInDay, { message: '課程結束時間不可超過 18:00', path: ['dur'] })
+  .object({ term: termId, type: z.enum(['小班', '選修']), ...courseFields })
+  .refine(endsInDay, END_MSG)
   .refine((v) => v.type === '選修' || v.students.length > 0, {
-    message: '一般與小班課程需排入學生',
+    message: '小班課程需要排入學生才能儲存，只有選修課可以不排學生',
     path: ['students'],
   })
   .refine((v) => v.type === '選修' || v.level !== '—', { message: '請選擇級數', path: ['level'] })
 
-export const courseBatchCreateSchema = z.object({ courses: z.array(courseCreateSchema).min(1).max(50) })
+/** 一次建立同時段的平行班（最多 4 班） */
+export const courseBatchCreateSchema = z.object({ courses: z.array(courseCreateSchema).min(1).max(MAX_PARALLEL) })
+
+/** 編輯同時段的一組班：有 id 的更新，沒有的新增，這一組少掉的刪除 */
+export const courseGroupSaveSchema = z.object({
+  ids: z.array(id(8)).min(1).max(MAX_PARALLEL),
+  courses: z
+    .array(z.intersection(z.object({ id: id(8).optional() }), courseCreateSchema))
+    .min(1)
+    .max(MAX_PARALLEL),
+})
 
 export const coursePatchSchema = z
   .object({
-    name: name(32),
-    level,
-    ...timeFields,
-    teacher: id(8),
-    room: id(16),
-    cap: z.number().int().min(1).max(60),
-    students: z.array(id(12)).max(60),
-    repeat: text(128),
-    status: z.enum(['正常', '草稿']),
+    ...courseFields,
     /** 寫進日誌的動作名稱，例如「移動」「調整時間」 */
     reason: text(32),
   })
   .partial()
-  .refine(endsInDay, { message: '課程結束時間不可超過 18:00', path: ['dur'] })
+  .refine(endsInDay, END_MSG)
 
 export const courseIdsSchema = z.object({ ids: z.array(id(8)).min(1).max(200) })
 export const courseBatchSchema = z.discriminatedUnion('action', [
@@ -89,38 +117,73 @@ export const courseBatchSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('notify'), ids: z.array(id(8)).min(1).max(200), msg: text(300).optional() }),
   z.object({ action: z.literal('room'), ids: z.array(id(8)).min(1).max(200), room: id(16) }),
 ])
+/** 學生換班：從 from 換到 to；at 用在復原（放回原本的順位） */
+export const transferSchema = z
+  .object({ student: id(12), from: id(8), to: id(8), at: z.number().int().min(0).max(60).optional() })
+  .refine((v) => v.from !== v.to, { message: '請選擇不同的班級', path: ['to'] })
 
-const availKey = z.string().regex(/^[1-7]-(8|9|1[0-7])$/, '時段格式不正確')
-export const teacherSchema = z.object({
+/** 第一到第五志願只能從課程清單選，而且不能重複；其他志願可以自己填 */
+const wishList = z
+  .array(z.enum([...SUBJECTS, ...ELECTIVES]))
+  .max(MAX_WISHES)
+  .refine((l) => new Set(l).size === l.length, '志願不能重複')
+const otherList = z.array(text(20).min(1)).max(MAX_OTHER_WISHES, `其他志願最多 ${MAX_OTHER_WISHES} 筆`)
+const levelList = z
+  .array(z.enum(LEVELS))
+  .max(LEVELS.length)
+  .transform((l) => LEVELS.filter((x) => l.includes(x)))
+const teacherFields = z.object({
   name: name(16),
   title: text(16).min(1),
   type: z.enum(['專任', '兼任']),
-  base: z.number().int().min(1).max(40),
-  lv: z.array(z.enum(LEVELS)).max(8),
-  wishes: z.array(text(32).min(1)).max(3).nullable(),
-  others: z.array(text(32).min(1)).max(10),
-  avail: z.array(availKey).max(70),
+  base: z.number().int().min(1, '基本授課時數請填大於 0 的數字').max(40),
+  max: z.number().int().min(1).max(60),
+  online: z.boolean(),
+  lv: levelList,
+  wishes: wishList.nullable(),
+  others: otherList,
   active: z.boolean(),
 })
-export const teacherPatchSchema = teacherSchema.partial()
-export const wishSchema = teacherSchema.pick({ wishes: true, others: true, avail: true })
+type WishFields = { wishes?: string[] | null; others?: string[]; base?: number; max?: number }
+const teacherRules = (v: WishFields, ctx: z.RefinementCtx) => {
+  const e = wishError(v.wishes ?? [], v.others ?? [])
+  if (e) ctx.addIssue({ code: 'custom', path: ['others'], message: e })
+  if (v.max !== undefined && v.base !== undefined && v.max < v.base)
+    ctx.addIssue({ code: 'custom', path: ['max'], message: '總時數上限不能小於基本授課時數' })
+}
+export const teacherSchema = teacherFields.superRefine(teacherRules)
+export const teacherPatchSchema = teacherFields.partial().superRefine(teacherRules)
+/** 志願序批次編輯：一次存好幾位老師 */
+export const wishBatchSchema = z.object({
+  rows: z
+    .array(
+      z
+        .object({ id: id(8), wishes: wishList.nullable(), others: otherList })
+        .superRefine((v, ctx) => teacherRules(v, ctx)),
+    )
+    .min(1)
+    .max(100),
+})
+/** 老師自己送出志願：至少填一個志願，並勾選可授課級數 */
+export const wishSchema = z.object({ wishes: wishList, others: otherList, lv: levelList }).superRefine((v, ctx) => {
+  const message = wishError(v.wishes, v.others, v.lv, true)
+  if (message) ctx.addIssue({ code: 'custom', path: [message.includes('級數') ? 'lv' : 'wishes'], message })
+})
+export const wishCollectSchema = z.object({ end: ymd, open: z.boolean() })
 
 const noteSchema = z.tuple([text(8).min(1), text(200).min(1)])
 export const studentSchema = z.object({
   zh: name(16),
   en: name(32),
   nat: text(16).min(1),
-  level: level,
   type: z.enum(['new', 'cont', 'ret']),
   special: text(16),
-  /** 偏好時段代碼，例如 111 */
-  code: z.enum(Object.keys(SLOT_CODES) as [string, ...string[]]),
+  /** 編號時段 1–4 */
+  code: z.enum(SLOT_KEYS),
   forced: z.object({ slot: text(32).min(1), why: text(100) }).nullable(),
   notes: z.array(noteSchema).max(20),
-  judge: text(8),
-  sug: text(2),
   active: z.boolean(),
-  renew: text(8),
+  renew: z.enum(['確定續讀', '未回覆', '不續讀', '—']),
 })
 export const studentCreateSchema = studentSchema
   .pick({ zh: true, en: true, nat: true, special: true, code: true })
@@ -129,8 +192,30 @@ export const studentCreateSchema = studentSchema
     type: z.enum(['new', 'cont', 'ret']).default('new'),
   })
 export const studentPatchSchema = studentSchema.partial()
-export const studentBatchLevelSchema = z.object({ ids: z.array(id(12)).min(1).max(300), level: z.enum(LEVELS) })
-export const studentImportSchema = z.object({ rows: z.array(studentCreateSchema).min(1).max(500) })
+/** 判定級數：level 為 "sug" 時各自套用系統建議；和建議不同要填原因 */
+export const judgeSchema = z.object({
+  ids: z.array(id(12)).min(1).max(300),
+  level: z.union([z.enum(LEVELS), z.literal('sug')]),
+  why: text(100).default(''),
+})
+/** 同步判定結果；不帶 ids 就是這一季全部「判定完成」的學生 */
+export const syncSchema = z.object({ ids: z.array(id(12)).min(1).max(300).optional() })
+/** 復原判定：把學生改回判定前的內容 */
+export const judgeUndoSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        id: id(12),
+        level,
+        judge: z.enum(['尚未判定', '待判定', '判定完成', '已同步']),
+        judgeBy: text(16),
+        judgeAt: text(16).nullable(),
+        judgeWhy: text(100),
+      }),
+    )
+    .min(1)
+    .max(300),
+})
 
 export const roomSchema = z.object({
   id: id(16),
@@ -143,19 +228,56 @@ export const roomSchema = z.object({
 })
 export const roomPatchSchema = roomSchema.omit({ id: true }).partial()
 
+/* ---------- Excel 批次匯入 ---------- */
+// 電子郵件、電話、護照／居留證號碼在前端就略過；這裡也沒有這些欄位，送來會被捨棄
+const importRows = <T extends z.ZodType>(row: T) => z.object({ rows: z.array(row).min(1, '沒有可匯入的資料').max(500) })
+export const importSchemas = {
+  students: importRows(
+    studentCreateSchema.extend({
+      id: z
+        .string()
+        .regex(/^S\d{7}$/, '學號格式不正確')
+        .optional(),
+    }),
+  ),
+  teachers: importRows(
+    z.object({
+      id: z.string().regex(/^T\d{3}$/, '教師編號格式不正確'),
+      name: name(16),
+      type: z.enum(['專任', '兼任']),
+      base: z.number().int().min(1).max(40),
+      lv: levelList,
+    }),
+  ),
+  rooms: importRows(z.object({ id: id(16), name: name(24), cap: z.number().int().min(1).max(200), bld: text(48) })),
+  scores: importRows(
+    z.object({
+      id: id(12),
+      listen: z.number().int().min(0).max(1200),
+      read: z.number().int().min(0).max(1200),
+      total: z.number().int().min(0).max(1200),
+    }),
+  ),
+}
+export type ImportKind = keyof typeof importSchemas
+
+const roles = z
+  .array(z.enum(STAFF_ROLES))
+  .min(1, '請至少勾選一種身分')
+  .transform((l) => STAFF_ROLES.filter((r) => l.includes(r)))
 export const accountCreateSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(3)
+    .min(3, '帳號至少 3 個字')
     .max(32)
     .regex(/^[a-z0-9._-]+$/, '帳號只能使用小寫英文、數字與 . _ -'),
   name: name(16),
-  role: z.enum(['admin', 'teacher']),
+  roles,
   teacherId: id(8).nullable(),
 })
 export const accountPatchSchema = z
-  .object({ status: z.enum(['啟用', '停用']), role: z.enum(['admin', 'teacher']) })
+  .object({ status: z.enum(['啟用', '停用']), name: name(16), roles, teacherId: id(8).nullable() })
   .partial()
 
 export const settingsPatchSchema = z
@@ -163,10 +285,34 @@ export const settingsPatchSchema = z
     sort: z.enum(Object.keys(STUDENT_SORTS) as [keyof typeof STUDENT_SORTS]),
     sortCustomCont: z.boolean(),
     idleMinutes: z.number().int().min(5).max(60),
-    /** 新舊生時段比對頁的開班決定：{ 時段代碼: 決定 } */
-    openDecisions: z.record(z.string().regex(/^\d{3}$/), text(24)),
+    autoAssign: z.boolean(),
+    regradeGap: z.boolean(),
+    planSize: z.union([z.literal(6), z.literal(8), z.literal(10), z.literal(13)]),
+    /** 時段意願與開班的決定：{ "季別|級數|時段": 決定 }；空字串 = 清除 */
+    openDecisions: z.record(z.string().max(40), z.string().regex(/^([1-4]|x|m[1-4]|)$/, '開班決定不正確')),
   })
   .partial()
+
+/** 季別行事曆 */
+export const termsPatchSchema = z.object({
+  terms: z
+    .array(
+      z
+        .object({ id: termId, start: ymd, end: ymd, weeks: z.number().int().min(1, '週數要大於 0').max(20) })
+        .refine((v) => v.end > v.start, { message: '結束日要晚於開課日', path: ['end'] }),
+    )
+    .min(1)
+    .max(30),
+})
+
+export const ignoreSchema = z.object({
+  items: z
+    .array(z.object({ key: z.string().min(1).max(191), label: text(200).min(1) }))
+    .min(1)
+    .max(300),
+})
+/** 恢復提醒；不帶 keys 就是全部恢復 */
+export const restoreSchema = z.object({ keys: z.array(z.string().max(191)).max(300).optional() })
 
 export const nextTermPublishSchema = z.object({
   scope: z.enum(['structure', 'teacher', 'students']),
@@ -174,20 +320,27 @@ export const nextTermPublishSchema = z.object({
   overrides: z.record(z.string().max(8), z.object({ teacher: id(8).optional(), room: id(16).optional() })).default({}),
   /** 第 2 步手動調整的學生分配：{ 學號: 下一季班別代碼 } */
   studentTo: z.record(z.string().max(12), z.string().max(8)).default({}),
+  /** 第 2 步已按「確認分配」的學生 */
+  confirmed: z.array(id(12)).max(500).default([]),
 })
 
 export type CourseCreate = z.infer<typeof courseCreateSchema>
 export type CoursePatch = z.infer<typeof coursePatchSchema>
+export type WishRow = z.infer<typeof wishBatchSchema>['rows'][number]
 export type TeacherPatch = z.infer<typeof teacherPatchSchema>
 export type StudentCreate = z.infer<typeof studentCreateSchema>
+export type ImportRow<K extends ImportKind> = z.input<(typeof importSchemas)[K]>['rows'][number]
 export type StudentPatch = z.infer<typeof studentPatchSchema>
+export type JudgeInput = z.input<typeof judgeSchema>
+export type JudgeUndoRow = z.infer<typeof judgeUndoSchema>['rows'][number]
+export type IgnoreItem = z.infer<typeof ignoreSchema>['items'][number]
 export type RoomInput = z.infer<typeof roomSchema>
 export type RoomPatch = z.infer<typeof roomPatchSchema>
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>
 
 // ── 學生端：調整時段申請 ──
 export const studentRequestSchema = z.object({
-  want: z.enum(Object.keys(SLOT_CODES) as [string, ...string[]], { message: '請選擇想調整的時段' }),
+  want: z.enum(SLOT_KEYS, { message: '請選擇想調整的時段' }),
   reason: z.string().trim().min(4, '請簡單說明原因（至少 4 個字）').max(200, '原因最多 200 字'),
 })
 

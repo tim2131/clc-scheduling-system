@@ -1,6 +1,6 @@
 // 各頁共用的小元件與格式化函式（對應原型的 typeChip、lvChip、page、opt…）
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { SLOT_CODES, STUDENT_TYPES, TERM, type Settings, type Student } from '@sched/shared'
+import { levelName, NO_LEVEL, slotLabel, STUDENT_TYPES, type Settings, type Student } from '@sched/shared'
 import { useData } from '../state/data'
 import { Icon } from '../ui/Icon'
 
@@ -16,7 +16,7 @@ export function TypeChip({ s }: { s: Pick<Student, 'type' | 'gap'> }) {
 }
 
 export function LvChip({ l }: { l: string | null | undefined }) {
-  if (l && l !== '—') return <span className={'lv lv' + l[0]}>{l}級</span>
+  if (l && l !== '—') return <span className={'lv lv' + l[0]}>{levelName(l)}</span>
   return (
     <span className="lv" style={{ background: '#f8eedc', color: '#7a4f08' }}>
       尚未判定
@@ -25,6 +25,51 @@ export function LvChip({ l }: { l: string | null | undefined }) {
 }
 
 export const hasLevel = (l: string | null | undefined) => !!l && l !== '—'
+
+/** 班別代碼（A1-2）不在「-」斷行 */
+export function Codes({ children }: { children: string }) {
+  return (
+    <>
+      {children.split(/([A-IT]\d-\d)/g).map((x, i) =>
+        i % 2 ? (
+          <span key={i} className="nw">
+            {x}
+          </span>
+        ) : (
+          x
+        ),
+      )}
+    </>
+  )
+}
+
+/** 搜尋框（左側放大鏡） */
+export function SearchBox({
+  id,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string
+  value: string
+  onChange: (v: string) => void
+  placeholder: string
+}) {
+  return (
+    <div className="sbox">
+      <Icon n="search" />
+      <input
+        className="in"
+        id={id}
+        type="search"
+        value={value}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  )
+}
 
 export function FieldError({ msg }: { msg?: string }) {
   if (!msg) return null
@@ -258,17 +303,17 @@ export function StudentInfoPop() {
 
   const s = sid ? d.sById(sid) : undefined
   if (!s) return null
-  const c = d.courses.find((x) => x.term === TERM && x.students.includes(s.id))
+  const c = d.studentCourses(s.id)
   const rows: [string, ReactNode][] = [
     ['中文姓名', s.zh],
     ['英文姓名', s.en],
     ['學號', s.id],
     ['國籍', s.nat],
-    ['級數', hasLevel(s.level) ? s.level + '級' : '待分級'],
-    ['編號時段', s.code + '（' + (SLOT_CODES[s.code] ?? '') + '）'],
-    ['特殊身分', s.special],
+    ['級數', hasLevel(s.level) ? levelName(s.level) : `待判定（系統建議 ${s.sug}級）`],
+    ['編號時段', slotLabel(s.code, d.program)],
+    [s.level === NO_LEVEL ? '團別' : '特殊身分', s.special],
     ['學生類型', typeLabel(s)],
-    ['目前班別', c ? c.code + ' ' + c.name : '—'],
+    ['目前班別', c.map((x) => `${x.code} ${x.name}`).join('、') || '未編班'],
     ['報名時間', s.enroll],
     ['出席率', s.att + '%'],
   ]

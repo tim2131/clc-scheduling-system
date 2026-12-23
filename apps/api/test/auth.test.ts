@@ -38,7 +38,7 @@ describe('沙盒與登入', () => {
     const bad = await v.post('/api/auth/login', { username: 'lin.pj', password: 'wrong-password' }).expect(401)
     expect(bad.body.error.message).toContain('再錯 4 次')
     const ok = await v.login().expect(200)
-    expect(ok.body.user).toMatchObject({ username: 'lin.pj', role: 'admin' })
+    expect(ok.body.user).toMatchObject({ username: 'lin.pj', roles: ['admin'] })
   })
 
   it('連續錯 5 次鎖定 15 分鐘', async () => {
@@ -46,7 +46,7 @@ describe('沙盒與登入', () => {
     for (let i = 0; i < 4; i++) await v.post('/api/auth/login', { username: 'wang.dm', password: 'nope' }).expect(401)
     await v.post('/api/auth/login', { username: 'wang.dm', password: 'nope' }).expect(423)
     // 鎖定期間連正確密碼也不行
-    await v.login(1).expect(423)
+    await v.login('teacher').expect(423)
   })
 
   it('不存在的帳號回應與密碼錯誤相同', async () => {
@@ -62,10 +62,10 @@ describe('沙盒與登入', () => {
 
   it('首次登入必須先變更密碼', async () => {
     const v = await visitor()
-    const res = await v.login(2).expect(200)
+    const res = await v.login('first').expect(200)
     expect(res.body.user.mustChangePassword).toBe(true)
     await v.get('/api/bootstrap').expect(403)
-    const current = DEMO_ACCOUNTS[2].password
+    const current = DEMO_ACCOUNTS[3].password
     await v.post('/api/auth/password', { current, next: 'short', confirm: 'short' }).expect(400)
     await v.post('/api/auth/password', { current, next: 'NewPass#2026x', confirm: 'NewPass#2026y' }).expect(400)
     const ok = await v

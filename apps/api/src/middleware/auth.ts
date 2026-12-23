@@ -27,6 +27,12 @@ export function issueSession(res: Response, user: { id: number; token_version: n
 
 export const clearSession = (res: Response) => res.clearCookie(COOKIE.session, { path: '/' })
 
+/** SET 欄位取回來是逗號分隔的字串 */
+export const toRoles = (v: unknown) =>
+  String(v ?? '')
+    .split(',')
+    .filter(Boolean) as Role[]
+
 /** 有登入就帶出使用者，沒有也不擋 */
 export async function loadUser(req: Request, res: Response, next: NextFunction) {
   const token = req.cookies?.[COOKIE.session]
@@ -48,7 +54,7 @@ export async function loadUser(req: Request, res: Response, next: NextFunction) 
     id: u.id as number,
     username: u.username as string,
     name: u.name as string,
-    role: u.role as Role,
+    roles: toRoles(u.roles),
     teacherId: (u.teacher_id as string) ?? null,
     studentId: (u.student_id as string) ?? null,
     mustChangePassword: !!u.must_change_pw,
@@ -66,10 +72,13 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction) {
   next()
 }
 
+export const hasRole = (req: Request, ...roles: Role[]) => !!req.user?.roles.some((r) => roles.includes(r))
+
+/** 只要有其中一種身分就放行（多種身分的權限合併） */
 export const requireRole =
   (...roles: Role[]) =>
   (req: Request, _res: Response, next: NextFunction) => {
     if (!req.user) throw unauthorized()
-    if (!roles.includes(req.user.role)) throw forbidden()
+    if (!hasRole(req, ...roles)) throw forbidden()
     next()
   }

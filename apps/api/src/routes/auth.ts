@@ -1,10 +1,11 @@
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
-import { changePasswordSchema, DEMO_ACCOUNTS, loginSchema, unlockSchema, type Me } from '@sched/shared'
+import { changePasswordSchema, DEMO_ACCOUNTS, loginSchema, profileSchema, unlockSchema, type Me } from '@sched/shared'
 import { exec, pool, q, type Row } from '../db/pool'
 import { audit } from '../lib/audit'
 import { HttpError, unauthorized } from '../lib/errors'
-import { clearSession, issueSession } from '../middleware/auth'
+import { localNow } from '../lib/time'
+import { clearSession, issueSession, toRoles } from '../middleware/auth'
 import { issueCsrf } from '../middleware/csrf'
 import { loginLimiter, sandboxLimiter } from '../middleware/rateLimit'
 import { ensureSandbox, requireSandbox } from '../middleware/sandbox'
@@ -19,7 +20,7 @@ const DUMMY_HASH = bcrypt.hashSync('timing-equalizer-not-a-password', 4)
 const toMe = (u: Row): Me => ({
   username: u.username as string,
   name: u.name as string,
-  role: u.role as Me['role'],
+  roles: toRoles(u.roles),
   teacherId: (u.teacher_id as string) ?? null,
   studentId: (u.student_id as string) ?? null,
   mustChangePassword: !!u.must_change_pw,
@@ -56,10 +57,10 @@ async function verifyPassword(sbx: string, username: string, password: string) {
   return u
 }
 
-const publicUser = ({ username, name, role, teacherId, studentId, mustChangePassword }: Me): Me => ({
+const publicUser = ({ username, name, roles, teacherId, studentId, mustChangePassword }: Me): Me => ({
   username,
   name,
-  role,
+  roles,
   teacherId,
   studentId: studentId ?? null,
   mustChangePassword,
@@ -82,7 +83,7 @@ authRouter.post('/auth/login', requireSandbox, loginLimiter, async (req, res) =>
   const { username, password } = body(req, loginSchema)
   const u = await verifyPassword(req.sandbox!.id, username, password)
   await exec(pool, 'UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = ? WHERE id = ?', [
-    new Date(),
+    localNow(),
     u.id,
   ])
   issueSession(res, u as { id: number; token_version: number }, req.sandbox!.id)
@@ -121,6 +122,15 @@ authRouter.post('/auth/password', requireSandbox, async (req, res) => {
   issueSession(res, u as { id: number; token_version: number }, req.sandbox!.id)
   await audit(req, '修改', '變更登入密碼')
   res.json({ user: toMe(u!) })
+})
+
+/** 個人設定：修改顯示名稱 */
+authRouter.patch('/auth/profile', requireSandbox, async (req, res) => {
+  if (!req.user) throw unauthorized()
+  const { name } = body(req, profileSchema)
+  await exec(pool, 'UPDATE users SET name = ? WHERE id = ?', [name, req.user.id])
+  await audit(req, '修改', `顯示名稱改為 ${name}`)
+  res.json({ user: publicUser({ ...req.user, name }) })
 })
 
 /** 忘記密碼：不論帳號是否存在都回同樣訊息（避免被拿來試帳號） */

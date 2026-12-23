@@ -3765,11 +3765,11 @@ html.navopen body {
   border-radius: 12px;
   overflow: hidden;
   background: #fff;
-  min-width: calc(var(--gut) + var(--n) * 118px);
+  min-width: calc(var(--gut) + var(--wt) * 90px);
 }
 .gh {
   display: grid;
-  grid-template-columns: var(--gut) repeat(var(--n), minmax(0, 1fr));
+  grid-template-columns: var(--gut) var(--gc);
   border-bottom: 1.5px solid #dfe4e7;
   background: #fafbfc;
 }
@@ -3854,7 +3854,7 @@ html.navopen body {
 }
 .gcols {
   display: grid;
-  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  grid-template-columns: var(--gc);
 }
 .gcol {
   position: relative;
@@ -4309,7 +4309,7 @@ body.gdragging * {
     font-size: 11px;
   }
   .gcal {
-    min-width: calc(var(--gut) + var(--n) * 170px);
+    min-width: calc(var(--gut) + var(--wt) * 92px);
   }
   .gev .ocb {
     top: auto;
@@ -4368,40 +4368,2672 @@ html.dz .ccode {
 .gev .g1 b {
   white-space: nowrap;
 }
-@container (max-width:84px) {
-  .gev .g1 {
-    flex-direction: column;
-    gap: 0;
-  }
-  .gev .g1 b {
-    font-size: 13px;
-  }
-  .gev .g2 {
-    display: none;
-  }
-  .gev .g1 span,
-  .gev .g3 {
-    font-size: 11px;
-  }
-}
-@container (max-width:58px) {
-  .gev .g1 span,
-  .gev .g3 {
-    display: none;
-  }
-  .gev .g1 b {
-    font-size: 12px;
-    letter-spacing: -0.3px;
-  }
-  .gev .g4 {
-    font-size: 10.5px;
-  }
-}
 .gcol:not(.off) .gslot.__hov {
   background: rgba(40, 115, 125, 0.06);
 }
 .gcol:not(.off) .gslot.__hov span {
   display: block;
+}
+/* ===== 依規格：頂部導覽列（搜尋、中英切換、通知、帳號）＋桌機左側功能選單 ===== */
+.hdtools {
+  display: none;
+}
+.hdwrap {
+  position: relative;
+}
+html.dz .hdtools {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+html.dz .hamb {
+  display: none !important;
+}
+html.dz .top .gsearch {
+  width: 440px;
+}
+html.dz .top .gsearch input {
+  height: 48px;
+  border-radius: 24px;
+  font-size: 17px;
+  padding: 0 18px 0 48px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+html.dz .top .gsearch > .i {
+  position: absolute;
+  left: 17px;
+  top: 14px;
+  width: 20px;
+  height: 20px;
+  color: #8a96a0;
+}
+html.dz .top .gres {
+  top: 56px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+html.dz .top .gres a {
+  padding: 12px 16px;
+}
+html.dz .top .lang {
+  height: 42px;
+  border-radius: 21px;
+  border-width: 2px;
+}
+html.dz .top .lang button {
+  font-size: 16px;
+  padding: 0 16px;
+}
+html.dz .top .tbtn {
+  height: 50px;
+  min-width: 50px;
+  border-radius: 25px;
+  color: #fff;
+}
+html.dz .top .tbtn .i {
+  width: 26px;
+  height: 26px;
+}
+html.dz .top .tbtn .dot {
+  top: 3px;
+  right: 2px;
+  font-size: 12px;
+  min-width: 20px;
+  height: 20px;
+  line-height: 20px;
+  border-radius: 10px;
+}
+html.dz .top .me {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  padding: 5px 14px 5px 5px;
+  border-radius: 30px;
+  cursor: pointer;
+}
+html.dz .top .me:hover,
+html.dz .top .me[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.16);
+}
+html.dz .top .me .av {
+  width: 46px;
+  height: 46px;
+  font-size: 20px;
+}
+html.dz .top .me .who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+  text-align: left;
+}
+html.dz .top .me b {
+  font-size: 17px;
+}
+html.dz .top .me small {
+  font-size: 13px;
+}
+html.dz .top .me > .i {
+  width: 16px;
+  height: 16px;
+}
+html.dz .top .dd {
+  top: 62px;
+  min-width: 300px;
+  border-radius: 14px;
+  font-size: 17px;
+}
+html.dz .top .dd a,
+html.dz .top .dd div.it {
+  font-size: 17px;
+  padding: 13px 18px;
+}
+html.dz .top .dd h5 {
+  font-size: 17px;
+  padding: 14px 18px;
+}
+html.dz .top .dd .nt {
+  padding: 12px 18px;
+}
+html.dz .top .dd .nt b {
+  font-size: 16px;
+}
+html.dz .top .dd .nt small {
+  font-size: 14px;
+}
+.top .dd .ddsep {
+  font-size: 13px;
+  color: var(--mut);
+  padding: 10px 18px 4px;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+}
+.top .dd a.out {
+  color: #b83a2e;
+  border-top: 1px solid var(--line);
+}
+
+/* 左側功能選單（桌機） */
+.sideopen {
+  display: none;
+}
+html.dz .shell {
+  display: flex !important;
+  align-items: flex-start;
+}
+html.dz .side {
+  display: block !important;
+  position: sticky;
+  top: var(--hh);
+  height: calc(100vh / var(--z, 1) - var(--hh));
+  width: 290px;
+  flex: none;
+  background: #fff;
+  border-right: 1.5px solid var(--line);
+  padding: 16px 14px 24px;
+  overflow: auto;
+  margin-left: 0;
+  transition: margin-left 0.25s ease;
+  z-index: 20;
+  box-shadow: none;
+}
+html.dz .side.off {
+  margin-left: -290px;
+  visibility: hidden;
+  transition:
+    margin-left 0.25s ease,
+    visibility 0s 0.25s;
+}
+html.dz .side a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 19px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  margin-bottom: 4px;
+  color: var(--ink2);
+  font-weight: 600;
+  text-decoration: none;
+}
+html.dz .side a .i {
+  width: 24px;
+  height: 24px;
+  color: var(--teal);
+}
+html.dz .side a:hover {
+  background: var(--bg);
+}
+html.dz .side a.on {
+  background: var(--or);
+  color: #fff;
+}
+html.dz .side a.on .i {
+  color: #fff;
+}
+.sidehd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 14px 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+  color: var(--mut);
+  font-weight: 700;
+}
+.sidetg {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line2);
+  background: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  color: var(--ink2);
+  flex: none;
+}
+.sidetg:hover {
+  background: var(--bg);
+}
+.sidetg .i {
+  width: 18px;
+  height: 18px;
+  transform: rotate(90deg);
+}
+html.dz .sideopen:not([hidden]) {
+  display: flex;
+  position: fixed;
+  left: 0;
+  top: calc(var(--hh) + 28px);
+  z-index: 40;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 9px;
+  background: var(--teal);
+  color: #fff;
+  border: 0;
+  border-radius: 0 14px 14px 0;
+  cursor: pointer;
+  font: 700 16px/1.2 inherit;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+html.dz .sideopen span {
+  writing-mode: vertical-rl;
+  letter-spacing: 4px;
+}
+html.dz .sideopen .i {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+html.dz .sideopen:hover {
+  background: #1f5d65;
+}
+html.dz .shell > main {
+  flex: 1;
+  min-width: 0;
+}
+html.dz .shell > main:not(.wide) {
+  padding-left: 56px;
+  padding-right: 56px;
+}
+@media print {
+  .side,
+  .sideopen,
+  .hdtools {
+    display: none !important;
+  }
+}
+html.dz .shell:has(.side.off) > main {
+  padding-left: 72px;
+}
+
+/* ===== 1222 修正：行事曆頂部、學生名單列、學生卡片 ===== */
+.calhead .ch-tools {
+  flex: 0 1 auto;
+}
+.calhead .seg {
+  flex: none;
+}
+.calhead .seg button {
+  white-space: nowrap;
+}
+.calhead .heat {
+  flex: 1 1 100%;
+  margin: 0 !important;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+}
+html.dz .calhead .heat b {
+  margin: 0;
+  font-size: 17px;
+}
+.calhead .heat b {
+  margin: 0;
+  white-space: nowrap;
+}
+.calhead .heat > div {
+  display: contents;
+}
+.calhead .heat span {
+  margin: 0;
+  white-space: nowrap;
+}
+html.dz .calhead .ch-tools {
+  flex-wrap: nowrap;
+}
+.prow .pn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.35;
+}
+.prow .pn .pz {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  white-space: nowrap;
+}
+.prow .pn .pe {
+  font-weight: 500;
+  color: #5b666e;
+  font-size: 0.86em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prow .must {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: #b83a2e;
+  background: #fbe5e2;
+  border-radius: 5px;
+  padding: 4px 6px;
+}
+html.dz .prow .must {
+  font-size: 14px;
+}
+.prow .sinfo,
+.prow .sx {
+  flex: none;
+}
+.scard .sn {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0 !important;
+  padding-right: 0 !important;
+}
+.scard .sn b {
+  padding-right: 110px;
+}
+.scard .sn span {
+  max-width: 100%;
+}
+
+/* 教室清單：設備改為固定欄位對照 */
+.tbl td.mo {
+  display: none;
+}
+.rmtbl .ctr {
+  text-align: center;
+}
+.rmtbl .use {
+  min-width: 150px;
+  white-space: nowrap;
+}
+html.dz .rmtbl .eqh {
+  text-align: center;
+  border-bottom: 1px solid #c9d1d6;
+}
+.rmtbl .eqc {
+  text-align: center;
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+  white-space: nowrap;
+}
+.rmtbl th.eqc {
+  font-size: 0.86em;
+  font-weight: 500;
+  color: #4a5b66;
+}
+.rmtbl .eqh,
+.rmtbl td.eqc.f {
+  border-left: 1px solid var(--line);
+}
+.rmtbl th.eqc:first-child {
+  border-left: 1px solid var(--line);
+}
+.rmtbl .eqh,
+.rmtbl td.eqc:has(+ .mo),
+.rmtbl th.eqc:last-child {
+  border-right: 1px solid var(--line);
+}
+.eqy {
+  display: inline-flex;
+  vertical-align: middle;
+  color: var(--teal);
+}
+.eqy .i {
+  width: 20px;
+  height: 20px;
+}
+.eqn {
+  color: #b4bdc3;
+}
+html.dz .rmtbl thead th {
+  height: 38px;
+}
+html.dz .rmtbl td {
+  height: 60px;
+}
+html.dz .rmtbl th.eqc {
+  min-width: 60px;
+}
+/* 平板／手機：清單表格改為卡片，操作按鈕不必橫向捲動 */
+@media (max-width: 1099px) {
+  .scroll:has(> .ctbl) {
+    overflow: visible;
+  }
+  .ctbl {
+    display: block;
+    font-size: 14.5px;
+  }
+  .ctbl thead {
+    display: none;
+  }
+  .ctbl tbody {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 12px;
+  }
+  .ctbl tbody tr {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: #fff !important;
+  }
+  .scroll .ctbl tbody td {
+    display: block;
+    border: 0 !important;
+    padding: 4px 0 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    height: auto;
+  }
+  .scroll .ctbl tbody td[data-l] {
+    padding-left: 92px !important;
+    position: relative;
+    min-height: 30px;
+    line-height: 22px;
+  }
+  .ctbl td[data-l]::before {
+    content: attr(data-l);
+    position: absolute;
+    left: 0;
+    top: 4px;
+    color: #5b666e;
+    font-size: 13px;
+  }
+  .ctbl td.ttl {
+    order: -1;
+    font-size: 17px;
+    font-weight: 700;
+    padding-bottom: 6px !important;
+  }
+  .ctbl td.eqc {
+    display: none !important;
+  }
+  .ctbl td.ck {
+    position: absolute;
+    right: 14px;
+    top: 10px;
+  }
+  .ctbl .use {
+    min-width: 0;
+  }
+  .ctbl .use .bar {
+    margin-top: 7px;
+  }
+  .ctbl td.opc {
+    margin-top: auto;
+    padding-top: 10px !important;
+  }
+  .ctbl .opc .ops {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 8px;
+  }
+  .ctbl .opc .btn {
+    height: 38px;
+    justify-content: center;
+    font-size: 14px;
+    padding: 0 6px;
+  }
+  .gnav {
+    padding: 0 24px;
+  }
+}
+@media (max-width: 760px) {
+  .lbar .search,
+  .qbox {
+    width: 100% !important;
+    margin-left: 0 !important;
+  }
+  .lbar > .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .lbar .bsel {
+    display: flex;
+    width: 100%;
+  }
+  .lbar .bsel select {
+    flex: 1;
+  }
+}
+.totop {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s;
+}
+.totop.on {
+  opacity: 1;
+  visibility: visible;
+}
+/* 小筆電（1100–1279）且左側選單展開 */
+@media (min-width: 1100px) and (max-width: 1279px) {
+  html.dz .tgrid,
+  html.dz .stugrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  html.dz .fgrid,
+  html.dz .fpanel .grid4 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  html.dz .card .chip {
+    white-space: normal;
+  }
+}
+
+/* ===== 1222 全站檢查：字級、手機版面 ===== */
+.gmx {
+  min-width: 0;
+}
+.gmx i,
+.gmx b,
+.gmx time {
+  flex: none;
+}
+.gmx span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.calfoot {
+  grid-template-columns: auto 1fr !important;
+}
+.calfoot .cf-r {
+  display: none;
+}
+.calfoot .cf-c {
+  justify-content: flex-end;
+}
+html.dz .cf-l {
+  flex-wrap: nowrap;
+}
+.lbar .search {
+  flex: 1 1 230px;
+  max-width: 345px;
+  width: auto !important;
+}
+.modal > header {
+  text-wrap-style: balance;
+}
+html.dz .pill {
+  font-size: 15px;
+}
+html.dz .tbl .pill {
+  font-size: 15px;
+  white-space: nowrap;
+}
+html.dz .gev {
+  font-size: 15px;
+  padding: 6px 9px 4px;
+}
+html.dz .gev .g1 b {
+  font-size: 17px;
+}
+html.dz .gev.nar {
+  padding: 5px 6px 3px;
+}
+html.dz .gev.nar .g1 span,
+html.dz .gev.nar .g3,
+html.dz .gev.nar .g4 {
+  font-size: 14px;
+}
+html.dz .ggut span {
+  font-size: 14px;
+}
+html.dz .ggut em {
+  font-size: 14px;
+  width: 22px;
+}
+html.dz .gcorner,
+html.dz .glunch span,
+html.dz .goff {
+  font-size: 14px;
+}
+html.dz .gcal {
+  --gut: 88px;
+}
+html.dz .gdh > span,
+html.dz .gmh span {
+  font-size: 16px;
+}
+html.dz .gmx {
+  font-size: 14.5px;
+  padding: 2px 5px;
+}
+html.dz .gmn {
+  font-size: 15px;
+}
+html.dz .gmore {
+  font-size: 14px;
+}
+html.dz .gmd {
+  min-height: 130px;
+}
+html.dz .ghint,
+html.dz .grange small {
+  font-size: 15px;
+}
+html.dz .gpop {
+  width: 440px;
+}
+html.dz .gpb {
+  font-size: 17px;
+}
+html.dz .gpb p {
+  font-size: 16px;
+}
+html.dz .gpb h4 {
+  font-size: 22px;
+}
+html.dz .gph {
+  font-size: 14.5px;
+}
+html.dz .ocb {
+  font-size: 13px;
+}
+html.dz .top .me small {
+  font-size: 14.5px;
+}
+html.dz .top .tbtn .dot {
+  font-size: 14px;
+}
+html.dz .sidehd {
+  font-size: 16px;
+}
+html.dz .rmtbl th.eqc {
+  font-size: 15px;
+}
+html.dz .drawer {
+  font-size: 16px;
+}
+html.dz .drawer .kv,
+html.dz .drawer .small {
+  font-size: 15px;
+}
+html.dz .scard .ty {
+  font-size: 15px;
+}
+html.dz .modal .mb h3:not(:first-child) {
+  margin-top: 40px;
+}
+.bwtbl .in {
+  min-width: 150px;
+}
+@media (max-width: 1099px) {
+  .calfoot {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .calfoot .cf-c {
+    justify-content: center;
+  }
+  .ctbl td.emp {
+    display: none !important;
+  }
+  .ctbl td select.in,
+  .ctbl td input.in {
+    width: 100%;
+    min-width: 0;
+  }
+  #mask .ctbl {
+    white-space: normal;
+  }
+  #mask .scroll:has(> .ctbl) {
+    overflow: visible;
+  }
+  .scroll .tbl.fit td,
+  .scroll .tbl.fit th,
+  .tbl.fit td,
+  .tbl.fit th {
+    white-space: normal;
+  }
+}
+@media (max-width: 760px) {
+  .kpi {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 12px;
+  }
+  .kpi > div {
+    padding: 14px 14px;
+  }
+  .kpi small {
+    display: block;
+    line-height: 1.4;
+  }
+  .modal .mb .tbl.fit {
+    display: table;
+    width: 100%;
+    white-space: normal;
+  }
+  .modal .mb .tbl.ctbl {
+    display: block;
+    overflow: visible;
+    white-space: normal;
+  }
+  .vinfo {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0 !important;
+  }
+  .vinfo > div {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    text-align: left;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .vinfo > div:last-child {
+    border: 0;
+  }
+  .vinfo .vp {
+    padding: 5px 0;
+    text-align: center;
+    font-size: 14px;
+  }
+  .vinfo p {
+    margin: 0 !important;
+  }
+  .modal > header {
+    font-size: 20px;
+  }
+  .gmon {
+    min-width: 0 !important;
+  }
+  .gmd {
+    min-height: 84px;
+    padding: 2px 1px 4px;
+  }
+  .gmx {
+    gap: 3px;
+    padding: 1px 2px;
+    font-size: 11px;
+  }
+  .gmx time,
+  .gmx span {
+    display: none;
+  }
+  .gmx i {
+    flex-basis: 6px;
+    height: 6px;
+  }
+  .gmore {
+    font-size: 0;
+    padding: 0 2px;
+  }
+  .gmore::before {
+    content: '+' attr(data-n);
+    font-size: 11px;
+  }
+  .nrow {
+    grid-template-columns: minmax(0, 1fr) 36px;
+  }
+  .nrow > .in:nth-child(2),
+  .nrow > input {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .card .btn.sm:has(+ .btn.sm),
+  .card .btn.sm + .btn.sm {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+/* 1222 平板／手機補修 */
+.ctbl td[data-l]::before {
+  max-width: 88px;
+  line-height: 1.35;
+  top: 7px;
+}
+.gmn .gm1 em {
+  font-style: normal;
+  margin-right: 4px;
+}
+.gmn .gm1 i {
+  display: none;
+  font-style: normal;
+}
+.gmn {
+  white-space: nowrap;
+}
+@media (max-width: 1099px) and (min-width: 700px) {
+  .calhead {
+    flex-wrap: wrap;
+  }
+  .calhead .ch-term {
+    flex: 0 0 auto;
+  }
+  .calhead .ch-tools {
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .calhead .ch-tools select.in {
+    width: auto;
+    flex: 0 1 220px;
+    min-width: 0;
+  }
+  .gcal {
+    --gut: 62px;
+    min-width: calc(var(--gut) + var(--wt) * 78px) !important;
+  }
+  .gmon {
+    min-width: 0 !important;
+  }
+  .gcal + .swipe,
+  .swipe {
+    display: none;
+  }
+  .steps div {
+    font-size: 13.5px;
+    min-width: 0;
+  }
+}
+@media (max-width: 760px) {
+  .gmn .gm1 em {
+    display: none;
+  }
+  .gmn .gm1 i {
+    display: inline;
+  }
+  .kpi b {
+    white-space: nowrap;
+  }
+  .kpi b small {
+    font-size: 14px;
+  }
+}
+html.dz .foot .in2 {
+  max-width: 920px;
+  grid-template-columns: 350px minmax(0, 1fr);
+  gap: 0 90px;
+}
+html.dz .foot p {
+  white-space: nowrap;
+}
+.gmx i {
+  flex: 0 0 8px !important;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+}
+@media (max-width: 760px) {
+  .gmx i {
+    flex-basis: 6px !important;
+    width: 6px;
+    height: 6px;
+  }
+  .kpi b small {
+    display: inline !important;
+  }
+}
+@media (max-width: 1099px) and (min-width: 700px) {
+  .ggut em {
+    width: 16px;
+    font-size: 10px;
+    left: 2px;
+  }
+  .ggut span {
+    right: 3px;
+    font-size: 11px;
+  }
+  .gev .ocb {
+    top: auto;
+    bottom: 12px;
+    right: 2px;
+  }
+}
+
+/* ===== 時段意願與開班 ===== */
+.plansteps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.plansteps > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: var(--slate-t);
+  border: 1px solid #d3dce1;
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+.plansteps > div > b {
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--teal);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+}
+.plansteps p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--slate);
+}
+.plansteps strong {
+  display: block;
+  font-size: 16px;
+  color: var(--ink);
+}
+.planbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.planlv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.planlv button {
+  position: relative;
+  border: 1.5px solid var(--line2);
+  background: #fff;
+  border-radius: 22px;
+  height: 42px;
+  padding: 0 18px;
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.planlv button small {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--mut);
+}
+.planlv button.on {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+}
+.planlv button.on small {
+  color: #fff;
+}
+.planlv button i {
+  font-style: normal;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--or);
+  color: #fff;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+}
+.plansz {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.plansz .in {
+  width: 80px;
+  height: 38px;
+}
+.plantb td {
+  vertical-align: middle;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.plantb td small,
+.plantb td .pt {
+  display: block;
+}
+.plantb td small {
+  color: var(--mut);
+  font-size: 13px;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+.plantb td .pt {
+  white-space: nowrap;
+}
+.plantb .pw {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  margin-bottom: 6px;
+}
+.plantb .pw span {
+  color: var(--mut);
+  font-size: 14px;
+}
+.plantb .mix {
+  height: 10px;
+  min-width: 0;
+}
+.plantb .padd {
+  color: var(--teal) !important;
+  font-weight: 700;
+}
+.plantb select.in {
+  width: 100%;
+  min-width: 190px;
+  height: 40px;
+}
+.plantb .offrow td:not(:nth-child(5)):not(:last-child) {
+  opacity: 0.5;
+}
+.lnk {
+  border: 0;
+  background: none;
+  color: var(--teal);
+  font-weight: 700;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  padding: 4px 0;
+}
+.planft {
+  margin-top: 14px;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+}
+.planhelp {
+  margin: 16px 0 0;
+  padding: 14px 18px 14px 34px;
+  background: #f7f9fa;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--slate);
+}
+.plannote {
+  margin-bottom: 22px;
+}
+html.dz .plansteps p {
+  font-size: 16px;
+}
+html.dz .plansteps strong {
+  font-size: 19px;
+}
+html.dz .planhelp {
+  font-size: 16px;
+}
+html.dz .planlv button {
+  font-size: 18px;
+  height: 46px;
+  border-radius: 23px;
+}
+html.dz .planlv button small {
+  font-size: 15px;
+}
+html.dz .plansz {
+  font-size: 17px;
+}
+html.dz .plantb td small {
+  font-size: 15px;
+}
+html.dz .plantb .pw span,
+html.dz .plantb .lnk {
+  font-size: 16px;
+}
+html.dz .plantb select.in {
+  height: 44px;
+}
+html.dz .plantb {
+  table-layout: fixed;
+}
+html.dz .plantb th:nth-child(1) {
+  width: 17%;
+}
+html.dz .plantb th:nth-child(2) {
+  width: 23%;
+}
+html.dz .plantb th:nth-child(3) {
+  width: 10%;
+}
+html.dz .plantb th:nth-child(4) {
+  width: 13%;
+}
+html.dz .plantb th:nth-child(5) {
+  width: 20%;
+}
+@media (max-width: 1099px) {
+  .plantb td .pt {
+    font-size: 18px;
+  }
+  .plantb td.ttl small {
+    font-weight: 500;
+  }
+  .plantb .pw {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+  .plantb .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (max-width: 760px) {
+  .plansteps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .plansteps > div {
+    padding: 10px 12px;
+  }
+  .planlv button {
+    padding: 0 13px;
+  }
+  .planft .right {
+    margin-left: 0;
+  }
+}
+.plantb tbody td {
+  padding-top: 18px !important;
+  padding-bottom: 18px !important;
+}
+.plantb td small {
+  white-space: nowrap;
+}
+@media (max-width: 1099px) {
+  .scroll .plantb tbody td {
+    padding-top: 7px !important;
+    padding-bottom: 7px !important;
+  }
+  .plantb td small {
+    white-space: normal;
+  }
+}
+
+html.dz .plantb th:nth-child(1) {
+  width: 16%;
+}
+html.dz .plantb th:nth-child(2) {
+  width: 23%;
+}
+html.dz .plantb th:nth-child(3) {
+  width: 10%;
+}
+html.dz .plantb th:nth-child(4) {
+  width: 12%;
+}
+html.dz .plantb th:nth-child(5) {
+  width: 19%;
+}
+html.dz .plantb td:last-child,
+html.dz .plantb th:last-child {
+  padding-left: 28px;
+}
+html.dz .plantb .btn.sm {
+  font-size: 17px;
+  padding: 0 16px;
+  height: 42px;
+  white-space: nowrap;
+}
+.plantb .pwarn {
+  color: #8a5a00 !important;
+}
+.wdays label.on {
+  color: #fff !important;
+}
+.plantb select.in,
+html.dz .plantb select.in {
+  min-width: 0 !important;
+  width: 100% !important;
+}
+.plansz select.in,
+html.dz .plansz select.in {
+  width: 96px !important;
+  min-width: 0 !important;
+}
+@media (min-width: 1100px) {
+  .scroll .plantb td:last-child,
+  .scroll .plantb th:last-child {
+    padding-left: 28px !important;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1339px) {
+  html.dz .plantb .pk {
+    display: none;
+  }
+  html.dz .plantb th:nth-child(1) {
+    width: 15%;
+  }
+  html.dz .plantb th:nth-child(2) {
+    width: 27%;
+  }
+  html.dz .plantb th:nth-child(4) {
+    width: 13%;
+  }
+  html.dz .plantb th:nth-child(5) {
+    width: 18%;
+  }
+  html.dz .plantb .btn.sm {
+    padding: 0 12px;
+    font-size: 16px;
+  }
+  html.dz .plantb td small {
+    white-space: normal;
+  }
+  .plantb .btn .i {
+    display: none;
+  }
+}
+html.dz .tbl:not(.avm) td {
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+
+/* ===== 開課志願與可授課級數 ===== */
+.wrow {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.wrow.oth {
+  grid-template-columns: 84px minmax(0, 1fr) 36px;
+}
+.wrow.oth .tbtn {
+  color: #8a949b;
+  justify-self: center;
+}
+.wfoot {
+  margin-top: 4px;
+  gap: 10px 22px;
+  align-items: center;
+}
+#wishBox.off [data-w] {
+  background: #f1f3f5;
+  color: #98a2a9;
+}
+.lvhint {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+.lvpick {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 10px;
+}
+.lvpick label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  border: 1.5px solid var(--line2);
+  border-radius: 8px;
+  background: #fff;
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+  white-space: nowrap;
+  margin: 0;
+}
+.lvpick label:hover {
+  border-color: var(--teal);
+}
+.lvpick label:has(input:checked) {
+  border-color: var(--teal);
+  background: var(--teal-t, #e3efee);
+  color: #1c555d;
+}
+.lvpick label:has(input:focus-visible) {
+  outline: 3px solid #9cc7c9;
+}
+html.dz .wrow {
+  grid-template-columns: 110px minmax(0, 1fr);
+}
+html.dz .wrow.oth {
+  grid-template-columns: 110px minmax(0, 1fr) 44px;
+}
+html.dz .lvhint {
+  font-size: 17px;
+}
+html.dz .lvpick label {
+  font-size: 19px;
+  height: 52px;
+}
+.mside .lvpick {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 1099px) {
+  .lvpick {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .lvpick,
+  .mside .lvpick {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.mside .lvhint,
+.lvhint {
+  font-weight: 500 !important;
+}
+html.dz .mside .lvhint {
+  font-size: 17px;
+}
+@media (min-width: 1100px) {
+  .bwtbl:has([data-bi]) {
+    table-layout: fixed;
+  }
+  .bwtbl:has([data-bi]) .in {
+    min-width: 0 !important;
+    width: 100% !important;
+    padding-left: 10px;
+  }
+  .bwtbl:has([data-bi]) th:nth-child(1) {
+    width: 7%;
+  }
+  .bwtbl:has([data-bi]) th:nth-child(2) {
+    width: 6.5%;
+  }
+  .bwtbl:has([data-bi]) th:nth-child(8) {
+    width: 16%;
+  }
+  .bwtbl:has([data-bi]) td:nth-child(-n + 2) {
+    white-space: nowrap;
+  }
+  html.dz .bwtbl:has([data-bi]) td,
+  html.dz .bwtbl:has([data-bi]) th {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+
+.bwtbl tr.bad td {
+  background: var(--red-t) !important;
+}
+.wstb td {
+  vertical-align: top;
+}
+.wsn {
+  margin: 2px 0 8px;
+  line-height: 1.35;
+}
+.wsn small {
+  display: block;
+  color: var(--mut);
+  white-space: nowrap;
+}
+.wrow select:disabled,
+.bwtbl select:disabled {
+  background: #f3f5f6;
+  color: #98a2a9;
+  cursor: not-allowed;
+  opacity: 1;
+}
+.wrow.oth .tbtn {
+  padding: 0;
+  width: 36px;
+  min-width: 0;
+  overflow: hidden;
+}
+html.dz .wsn {
+  font-size: 17px;
+}
+html.dz .wsn small {
+  font-size: 15px;
+}
+.wstb .wsn small {
+  white-space: normal;
+}
+
+/* ===== 1222 會議功能 ===== */
+.progbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 0 0 20px;
+}
+.pgseg {
+  display: inline-flex;
+  background: #fff;
+  border: 1.5px solid var(--line2);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+}
+.pgseg button {
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  padding: 8px 20px;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--slate);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pgseg button:hover {
+  background: #eef2f4;
+}
+.pgseg button.on {
+  background: var(--teal);
+  color: #fff;
+}
+.pgt {
+  color: var(--mut);
+  font-size: 14px;
+}
+html.dz .pgseg button {
+  font-size: 19px;
+  padding: 9px 26px;
+}
+html.dz .pgt {
+  font-size: 17px;
+}
+main.wide .progbar {
+  margin-bottom: 16px;
+}
+.ntign {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: #f7f9fa;
+  color: var(--teal);
+  font-weight: 700;
+  font-size: 14px;
+  padding: 12px 16px;
+  cursor: pointer;
+}
+.ntign:hover {
+  background: #eaf2f2;
+}
+.navpanel .ntign {
+  border-radius: 8px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+}
+html.dz .ntign {
+  font-size: 16px;
+}
+.modal.mid {
+  width: min(860px, 100%);
+}
+html.dz .modal.mid {
+  width: min(1080px, 100%);
+}
+.issin {
+  margin: 0 0 14px;
+  line-height: 1.6;
+}
+.issn {
+  margin: 0 0 8px;
+}
+.issig {
+  margin-top: 16px !important;
+  padding: 12px 14px;
+  background: #f7f9fa;
+  border-radius: 8px;
+  display: flex !important;
+}
+.isswrap {
+  max-height: 340px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.isst {
+  margin: 0;
+}
+.isst th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f3f6f7 !important;
+}
+.modal .mb .isst {
+  display: table;
+  width: 100%;
+  white-space: normal;
+}
+.isst td {
+  vertical-align: top;
+  line-height: 1.5;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+  height: auto !important;
+}
+.isst td:first-child {
+  white-space: nowrap;
+}
+.isst td small {
+  display: block;
+  color: var(--mut);
+}
+.isst .chip {
+  white-space: nowrap;
+}
+.cft td:last-child {
+  width: 1%;
+}
+.cft .ops {
+  flex-wrap: nowrap;
+}
+.trf {
+  display: grid;
+  gap: 12px;
+}
+.trf > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.trf > div > span {
+  color: var(--mut);
+}
+html.dz .trf > div {
+  grid-template-columns: 190px minmax(0, 1fr);
+}
+.mvl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+}
+.mvl .btn {
+  height: auto;
+  padding: 14px;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 10px;
+  justify-content: center;
+  min-width: 0;
+}
+.mvl small {
+  font-weight: 500;
+}
+/* 多畫布 */
+.brow.mcv {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) !important;
+}
+.brow.mcv .bl .filt {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.brow.mcv .bl .cards2 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.addcv {
+  margin-left: auto;
+  min-width: 0 !important;
+}
+.br .bh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cvh {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.cvs {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+.cvs.n2,
+.cvs.n4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cv {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  padding: 12px;
+}
+.cv.on {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px #e3efee;
+}
+.cv > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cv > header b {
+  font-size: 19px;
+  white-space: nowrap;
+}
+.cvn {
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--teal);
+  white-space: nowrap;
+  font-size: 14px;
+}
+.cvn.ov,
+.cvw {
+  color: #b83a2e;
+}
+.cv > header .sx {
+  position: static;
+  flex: none;
+}
+.cvi {
+  margin: 4px 0 10px;
+  font-size: 14px;
+  color: var(--slate);
+  line-height: 1.4;
+}
+.cvi em {
+  font-style: normal;
+  color: #b83a2e;
+}
+.cvw {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+.cvp {
+  border: 1.5px solid var(--line2);
+  background: #fff;
+  border-radius: 8px;
+  height: 34px;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--teal);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.cvp:hover {
+  border-color: var(--teal);
+}
+.cv.on .cvp {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+  cursor: default;
+}
+.cv .stud-zone {
+  flex: 1;
+  min-height: 200px;
+  margin-top: 10px;
+  max-height: 460px;
+  overflow: auto;
+  display: block;
+  padding: 8px;
+}
+.cv .stud-zone:not(.filled) {
+  display: flex;
+}
+.cv .stud-zone .ph2 {
+  font-size: 14px;
+}
+.cv .plist {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 6px;
+}
+.cv .prow {
+  cursor: grab;
+}
+.smv {
+  border: 0;
+  background: none;
+  color: var(--teal);
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  flex: none;
+}
+.smv .i {
+  width: 15px;
+  height: 15px;
+}
+html.dz .cvh,
+html.dz .cvi {
+  font-size: 17px;
+}
+html.dz .cv > header b {
+  font-size: 24px;
+}
+html.dz .cvn {
+  font-size: 18px;
+}
+html.dz .cvp {
+  font-size: 17px;
+  height: 42px;
+}
+html.dz .cvw {
+  font-size: 16px;
+}
+.ctpanel.tmp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+.ctpanel.tmp .pair {
+  display: grid;
+  grid-template-columns: 120px 230px;
+  gap: 10px;
+}
+html.dz .ctpanel.tmp {
+  font-size: 19px;
+}
+html.dz .ctpanel.tmp .pair {
+  grid-template-columns: 150px 330px;
+}
+html.dz .ctpanel.tmp .muted {
+  font-size: 17px;
+}
+/* 分班老師清單 */
+.plbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+.plbar .fld {
+  flex: 0 1 220px;
+  margin: 0;
+}
+.plbar .plq {
+  flex: 1 1 260px;
+}
+.plbar .sbox {
+  margin: 0;
+}
+.plact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+}
+.plact .btn {
+  min-width: 0;
+}
+.plact .btn:first-of-type {
+  margin-left: auto;
+}
+.pltb td small {
+  display: block;
+  color: var(--mut);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.pltb select.in {
+  min-width: 0;
+  width: 110px;
+  height: 38px;
+}
+.pltb tr.wt select.in {
+  border-color: var(--or);
+}
+.pltb input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+}
+.pltb td,
+.pltb th {
+  white-space: nowrap;
+}
+html.dz .pltb td small {
+  font-size: 14.5px;
+}
+html.dz .pltb select.in {
+  width: 130px;
+  height: 42px;
+}
+html.dz .pltb input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
+.plnone {
+  text-align: center;
+  padding: 40px 0;
+  margin: 0;
+}
+/* 志願收集、帳號 */
+.wcol {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 20px 44px;
+  align-items: center;
+  background: var(--slate-t);
+  border: 1px solid #d3dce1;
+  border-radius: 12px;
+  padding: 18px 22px;
+}
+.wcs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+.wcs .fld {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.wcs .fld label {
+  margin: 0;
+  white-space: nowrap;
+}
+.wcs .fld .in {
+  width: 170px;
+}
+.wcs .btn {
+  min-width: 0;
+}
+.wcp p {
+  margin: 0 0 8px;
+}
+.wcol .bar {
+  background: #fff;
+}
+.wctb td:nth-child(4) {
+  white-space: normal;
+  line-height: 1.6;
+}
+.wctb td:nth-child(6) {
+  white-space: nowrap;
+}
+.rolep {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.rolep label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1.5px solid var(--line2);
+  border-radius: 10px;
+  padding: 14px;
+  cursor: pointer;
+  margin: 0;
+  font-weight: 500;
+}
+.rolep label:has(input:checked) {
+  border-color: var(--teal);
+  background: #e3efee;
+}
+.rolep input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-top: 2px;
+}
+.rolep b,
+.rolep small {
+  display: block;
+}
+.rolep small {
+  color: var(--mut);
+  line-height: 1.4;
+  margin-top: 2px;
+}
+.chip.rl0 {
+  background: #fbe9df;
+  color: #97390c;
+}
+.chip.rl1 {
+  background: #eef2f4;
+  color: #3d4d57;
+}
+.chip.rl2 {
+  background: #e3efee;
+  color: #1c555d;
+}
+@media (max-width: 1099px) {
+  .brow.mcv {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .brow.mcv .bl .cards2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cvs,
+  .cvs.n2,
+  .cvs.n4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wcol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pltb td {
+    white-space: normal;
+  }
+  .pltb td:nth-child(2) small {
+    display: inline;
+    margin-left: 6px;
+    font-weight: 500;
+  }
+  .plact .btn:first-of-type {
+    margin-left: 0;
+  }
+  .pltb select.in {
+    width: 100%;
+  }
+}
+@media (max-width: 760px) {
+  .pgseg {
+    display: flex;
+    width: 100%;
+  }
+  .pgseg button {
+    flex: 1;
+    padding: 9px 4px;
+    font-size: 15px;
+  }
+  .cvs,
+  .cvs.n2,
+  .cvs.n4,
+  .rolep {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .brow.mcv .bl .cards2,
+  .brow.mcv .bl .filt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trf > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .plbar .fld {
+    flex: 1 1 100%;
+  }
+  .ctpanel.tmp .pair {
+    grid-template-columns: 100px minmax(0, 1fr);
+    width: 100%;
+  }
+  .cv .stud-zone {
+    min-height: 120px;
+    max-height: 320px;
+  }
+  .isst thead {
+    display: none;
+  }
+  .isst tbody,
+  .isst tr,
+  .isst td {
+    display: block;
+  }
+  .isst tr {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .isst td {
+    border: 0 !important;
+    padding: 2px 0 !important;
+  }
+  .cft td:last-child {
+    width: auto;
+    margin-top: 6px;
+  }
+}
+
+.cv .stud-zone.filled,
+html.dz .cv .stud-zone.filled,
+html.dz .cv .stud-zone {
+  padding: 8px !important;
+}
+html.dz .cv .stud-zone,
+html.dz .esb .cv .stud-zone {
+  min-height: 300px;
+}
+html.dz .cv .plist,
+.cv .plist {
+  margin: 0 !important;
+  gap: 7px !important;
+  padding: 0;
+}
+.cv .prow,
+html.dz .cv .prow {
+  padding: 7px 5px 7px 13px;
+  gap: 3px;
+  min-height: 0;
+}
+.cv .prow .pn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cv .prow .pz {
+  white-space: nowrap;
+}
+html.dz .cv .prow {
+  font-size: 17px;
+}
+.cv .prow .sinfo,
+html.dz .cv .prow .sinfo {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  font-size: 13px;
+  margin: 0;
+  line-height: 1;
+}
+.cv .prow .sx,
+html.dz .cv .prow .sx {
+  position: static;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  margin: 0;
+  padding: 0;
+}
+.cv .prow .smv {
+  padding: 2px;
+  width: 22px;
+  justify-content: center;
+}
+html.dz .brow.mcv {
+  grid-template-columns: minmax(0, 430px) minmax(0, 1fr) !important;
+  column-gap: 36px;
+}
+html.dz .brow.mcv .bl .filt {
+  gap: 14px 14px;
+}
+html.dz .esb:has(.mcv) {
+  padding-left: 36px;
+  padding-right: 36px;
+}
+html.dz .brow.mcv .bl .sbox {
+  width: 100%;
+}
+.plbar .sbox,
+html.dz .plbar .sbox {
+  margin: 0 !important;
+  width: 100%;
+  max-width: none;
+}
+.plbar .fld > label {
+  display: block;
+}
+@media (min-width: 1280px) {
+  .grid4:has(> :nth-child(5):last-child) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1099px) {
+  .cv .prow {
+    padding: 9px 8px 9px 14px;
+    gap: 6px;
+  }
+  .cv .prow .sx,
+  .cv .prow .smv {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1339px) {
+  html.dz .pltb td,
+  html.dz .pltb th {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  html.dz .pltb select.in {
+    width: 108px;
+  }
+  html.dz .tbl.cl td,
+  html.dz .tbl.cl th {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+  html.dz .tbl.cl .btn.xs {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1339px) {
+  html.dz .cvs.n3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html.dz .brow.mcv {
+    grid-template-columns: minmax(0, 380px) minmax(0, 1fr) !important;
+    column-gap: 26px;
+  }
+  html.dz .cv .stud-zone {
+    max-height: 360px;
+  }
+}
+.ctpanel.tmp {
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  padding: 16px 22px;
+  margin-bottom: 16px;
+}
+.in:disabled {
+  background: #f3f5f6;
+  color: #98a2a9;
+}
+@media (max-width: 1099px) {
+  .modal .mb h3:not(:first-child) {
+    margin-top: 26px;
+  }
+}
+@media (max-width: 760px) {
+  #mask .tbl.vt th:nth-child(2),
+  #mask .tbl.vt td:nth-child(2),
+  #mask .tbl.vt th:nth-child(4),
+  #mask .tbl.vt td:nth-child(4) {
+    display: none;
+  }
+  #mask .tbl.vt th,
+  #mask .tbl.vt td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .tabs button[data-pt] {
+    padding: 8px 7px;
+    font-size: 13.5px;
+  }
+  .ctpanel.tmp {
+    padding: 14px;
+  }
+}
+.cv .prow .smv,
+.cv .prow .sx {
+  align-items: center;
+  align-self: center;
+  display: inline-flex;
+  justify-content: center;
+  top: auto;
+}
+@media (max-width: 760px) {
+  #mask .tbl.vt {
+    table-layout: auto;
+    width: 100%;
+  }
+  #mask .tbl.vt th:nth-child(1),
+  #mask .tbl.vt td:nth-child(1) {
+    display: none;
+  }
+  #mask .tbl.vt .btn.xs {
+    padding: 0 8px;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1339px) {
+  html.dz .pltb th:nth-child(3),
+  html.dz .pltb td:nth-child(3) {
+    display: none;
+  }
+}
+
+/* ===== 1223 跳動與換行 ===== */
+body.noscroll {
+  padding-right: var(--sbw, 0px);
+}
+p,
+small,
+li,
+td,
+.note,
+.muted,
+.small,
+.chip,
+.steps div,
+.cvi {
+  text-wrap-style: pretty;
+}
+h1,
+h2,
+h3,
+h4,
+th,
+.modal .mh {
+  text-wrap-style: balance;
+}
+.nb {
+  display: inline-block;
+  white-space: nowrap;
+  margin-right: 12px;
+}
+.nbt {
+  white-space: nowrap;
+}
+.rmtbl td:first-child {
+  white-space: nowrap;
+}
+.steps div {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.permt th {
+  white-space: nowrap;
+}
+.stu .sn,
+.stu .nm {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  main h2 > .sub {
+    display: block;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--mut);
+    margin-top: 4px;
+    line-height: 1.5;
+  }
+  .permt th,
+  .permt td {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+  .permt th:first-child,
+  .permt td:first-child {
+    text-align: left;
+  }
+  .permt th:not(:first-child) {
+    font-size: 13px;
+  }
+  .steps div {
+    white-space: normal;
+  }
+  .modal .mb .tbl th {
+    white-space: nowrap;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1279px) {
+  html.dz .brow:not(.mcv) .cards2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  html.dz .esb .cards2 .chip {
+    white-space: normal;
+  }
+}
+.brow .bl {
+  container: bl/inline-size;
+}
+@container bl (max-width:470px) {
+  .cards2 {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+.tbl .chip,
+.tbl .pill {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .kpi small {
+    text-wrap-style: balance;
+  }
+}
+@media (max-width: 760px) {
+  .permt th {
+    white-space: nowrap !important;
+    word-break: keep-all;
+  }
+  #mask .tbl td {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  #mask .tbl.z td,
+  #mask .tbl.z th {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+.gnav .pill,
+.gnav .chip {
+  white-space: nowrap;
+}
+.stu b {
+  word-break: keep-all;
+}
+@media (max-width: 760px) {
+  #mask .tbl.z.c td:nth-child(2) {
+    white-space: nowrap;
+  }
+}
+
+.nw {
+  white-space: nowrap;
+}
+@media (min-width: 1280px) {
+  html.dz .panel > .grid4:has(> :nth-child(5):last-child) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 24px;
+  }
+}
+.tl2.usg,
+html.dz .tl2.usg {
+  grid-template-columns: 7em minmax(0, 1fr) max-content !important;
+  margin-bottom: 8px;
+}
+.tl2.usg .small {
+  white-space: nowrap;
+}
+.mapt select.in {
+  min-width: 0 !important;
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .mapt {
+    table-layout: fixed;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .mapt th:nth-child(1) {
+    width: 30%;
+  }
+  .mapt th:nth-child(3) {
+    width: 24%;
+  }
+  .mapt th,
+  .mapt td {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+}
+.mapt select.in,
+html.dz .mapt select.in {
+  width: 100% !important;
+  max-width: 320px;
+}
+
+/* 提示訊息：先用滿可用寬度再換行 */
+.toast {
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-wrap-style: balance;
+}
+.stq {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 1099px) {
+  .toast {
+    bottom: 88px;
+  }
+}
+
+/* 行事曆平行班：課名、教室、老師、人數各一行；同時段班多的那天欄位較寬 */
+.gev .g3 i {
+  font-style: normal;
+}
+.gev.par {
+  padding: 4px 5px 3px 6px;
+  gap: 0;
+  line-height: 1.32;
+}
+.gev.par .g1 {
+  flex-direction: column;
+  gap: 0;
+}
+.gev.par .g1 span {
+  max-width: 100%;
+}
+.gev.par .g2 {
+  display: none;
+}
+.gghost.par .g2 {
+  display: block;
+}
+.gev.par .g3 {
+  display: flex;
+  flex-direction: column;
+}
+.gev.par .g3 i {
+  display: none;
+}
+.gev.par .g3 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.dz .gev.par {
+  padding: 4px 5px 3px 6px;
+}
+html.dz .gev.par .g1 b {
+  font-size: 16px;
+}
+html.dz .gev.par .g1 span,
+html.dz .gev.par .g3,
+html.dz .gev.par .g4 {
+  font-size: 14.5px;
+}
+
+/* 欄位窄時一項一行，不省略課名、教室、老師 */
+@container (max-width:112px) {
+  .gev .g1 {
+    flex-direction: column;
+    gap: 0;
+  }
+  .gev .g2 {
+    display: none;
+  }
+  .gghost .g2 {
+    display: block;
+  }
+  .gev .g1 span {
+    white-space: normal;
+    max-width: 100%;
+  }
+  .gev .g3 {
+    display: flex;
+    flex-direction: column;
+    white-space: normal;
+  }
+  .gev .g3 i {
+    display: none;
+  }
+}
+@container (max-width:52px) {
+  .gev .g1 b {
+    font-size: 12.5px;
+    letter-spacing: -0.2px;
+  }
+  .gev .g1 span,
+  .gev .g3,
+  .gev .g4 {
+    font-size: 11.5px;
+    letter-spacing: -0.2px;
+    line-height: 1.25;
+  }
+  .gev .g4 u {
+    display: none;
+  }
+}
+.gev .g4 u {
+  text-decoration: none;
+}
+@media (min-width: 700px) and (max-width: 1099px) {
+  .gev {
+    padding: 4px 3px 3px 4px;
+    border-left-width: 4px;
+  }
+  .gev.par {
+    padding: 4px 1px 3px 4px;
+  }
+  .gev .g1 span,
+  .gev .g3,
+  .gev .g4 {
+    font-size: 12px;
+  }
+  .gev.par .g1 span,
+  .gev.par .g3,
+  .gev.par .g4 {
+    font-size: 11.5px;
+    letter-spacing: -0.3px;
+  }
+}
+@container (max-width:112px) {
+  .gev .g1 span {
+    text-wrap-style: balance;
+  }
+}
+/* 小筆電：教室表的地點與開放時段改兩行，不用橫向捲動 */
+@media (min-width: 1100px) and (max-width: 1240px) {
+  html.dz .rmtbl th,
+  html.dz .rmtbl td {
+    padding-left: 6.5px;
+    padding-right: 6.5px;
+  }
+  html.dz .rmtbl .eqc {
+    padding-left: 1px;
+    padding-right: 1px;
+    font-size: 14px;
+  }
+  html.dz .rmtbl td[data-l='地點'],
+  html.dz .rmtbl td[data-l='開放時段'] {
+    white-space: normal;
+    min-width: 6.6em;
+    max-width: 7.6em;
+  }
+  html.dz .rmtbl td[data-l='編號'],
+  html.dz .rmtbl thead tr:first-child th:nth-child(2) {
+    display: none;
+  }
+  html.dz .rmtbl .use .bar {
+    width: 90px;
+  }
+  html.dz .rmtbl .use span {
+    white-space: normal;
+    word-break: keep-all;
+  }
+  html.dz .rmtbl td[data-l='地點'] {
+    word-break: keep-all;
+  }
+  html.dz .rmtbl .ops {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+}
+
+/* 季別選單 */
+.pgs.in {
+  width: auto;
+  min-width: 200px;
+  font-weight: 600;
+}
+.pgt b {
+  color: #2f3e46;
+}
+html.dz .pgs.in {
+  min-width: 270px;
+}
+@media (max-width: 760px) {
+  .pgs.in {
+    width: 100%;
+  }
+}
+@media (min-width: 700px) and (max-width: 820px) {
+  .calhead .ch-tools #calM {
+    min-width: 122px;
+  }
+  .calhead .ch-tools #calT {
+    min-width: 104px;
+  }
+  .ch-term select.in {
+    width: 186px;
+    max-width: none;
+  }
+  .calhead .ch-tools {
+    gap: 6px;
+  }
+}
+
+/* 上課時間（編輯課程）：時段＋可複選的星期 */
+.tmr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  flex: 1 1 520px;
+}
+.tmr .in {
+  flex: 0 0 250px;
+}
+.tmr .wdays {
+  flex: 1 1 380px;
+  max-width: 640px;
+}
+@media (max-width: 760px) {
+  .tmr,
+  .tmr .in,
+  .tmr .wdays {
+    flex: 1 1 100%;
+  }
+}
+
+/* 1 小時的課：只留課名、教室、老師 */
+.gev.sh {
+  padding: 3px 5px 2px;
+  line-height: 1.2;
+  gap: 0;
+}
+.gev.sh .g1 b,
+.gev.sh .g2,
+.gev.sh .g4 {
+  display: none;
+}
+.gev.sh .g1 span {
+  white-space: normal;
+}
+.gev.sh .g1 span,
+.gev.sh .g3,
+html.dz .gev.sh .g1 span,
+html.dz .gev.sh .g3 {
+  font-size: 11.5px;
+}
+html.dz .gev.sh .g1 span,
+html.dz .gev.sh .g3 {
+  font-size: 14px;
+}
+html.dz .tmr .in {
+  flex: 0 0 300px;
+}
+@container (max-width:112px) {
+  .gev .g3 span {
+    white-space: nowrap;
+  }
+}
+.gev.el .g1 span,
+html.dz .gev.el .g1 span {
+  line-height: 1.2;
 }
 
 /* =====================================================================
@@ -4865,10 +7497,8 @@ html.dz main.wide .calp {
   gap: 20px;
 }
 html.dz .calhead {
-  height: 100px;
-  padding: 0 49px 0 45px;
-  gap: 30px;
-  flex-wrap: nowrap;
+  padding: 22px 45px 18px;
+  gap: 18px 26px;
   border-bottom: 3px solid #cccccc;
 }
 html.dz .ch-term .chl {
@@ -6031,15 +8661,11 @@ html.dz .login p.small {
 }
 /* 頁首比例調整：桌機 96px（捲動後 72px），LOGO 等比縮小 */
 html.dz {
-  --hh: 96px;
-}
-html.dz.scrolled {
-  --hh: 72px;
+  --hh: 80px;
 }
 html.dz .top {
   height: var(--hh) !important;
   padding: 0 48px 0 28px !important;
-  transition: height 0.2s ease;
 }
 html.dz .top .logo {
   height: calc(var(--hh) * 0.64) !important;
@@ -6057,13 +8683,7 @@ html.dz .hamb {
 html.dz .hamb i {
   height: 6px;
 }
-html.dz.scrolled .hamb {
-  width: 34px;
-  height: 28px;
-}
-html.dz.scrolled .hamb i {
-  height: 5px;
-}
+
 html.dz .navmask {
   inset: var(--hh) 0 0 0 !important;
 }
@@ -6150,8 +8770,10 @@ html.dz .np-sec {
   padding: 8px 4px;
   font-weight: 700;
 }
+.stu-tt thead th:first-child {
+  width: 72px;
+}
 .stu-tt tbody th {
-  width: 64px;
   color: var(--mut);
   font-weight: 500;
   font-family: Roboto, Inter, sans-serif;
@@ -6191,7 +8813,7 @@ html.dz .np-sec {
 }
 .stu-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
   gap: 12px;
   margin-top: 16px;
 }

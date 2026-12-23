@@ -1,14 +1,34 @@
 import { useState } from 'react'
-import { changePasswordSchema, PASSWORD_RULE, ROLES, type Me } from '@sched/shared'
+import { changePasswordSchema, PASSWORD_RULE, profileSchema, ROLES, type Me } from '@sched/shared'
 import { api } from '../../lib/api'
-import { setLang, useLang } from '../../lib/i18n'
+import { setLang, useLang } from '../../i18n'
 import { Icon } from '../../ui/Icon'
 import { closeModal, openModal, toast } from '../../ui/store'
 import { FieldError } from '../common'
 
-function ProfileForm({ me }: { me: Me }) {
+function ProfileForm({ me, setUser }: { me: Me; setUser?: (u: Me) => void }) {
   const lang = useLang()
   const [l, setL] = useState(lang)
+  const [name, setName] = useState(me.name)
+  const [err, setErr] = useState('')
+  const isStudent = me.roles.includes('student')
+  // 學生姓名是學籍資料，只能由學校修改
+  const canRename = !isStudent && !!setUser
+  const save = async () => {
+    if (canRename && name.trim() !== me.name) {
+      const v = profileSchema.safeParse({ name })
+      if (!v.success) return setErr(v.error.issues[0]!.message)
+      try {
+        const r = await api.patch<{ user: Me }>('/auth/profile', v.data)
+        setUser(r.user)
+      } catch (e) {
+        return setErr(e instanceof Error ? e.message : '儲存失敗')
+      }
+    }
+    closeModal()
+    if (l !== lang) await setLang(l)
+    toast('已儲存個人設定')
+  }
   return (
     <>
       <div className="mb">
@@ -16,7 +36,7 @@ function ProfileForm({ me }: { me: Me }) {
           <div className="pc">
             <Icon n="avatar" c="#2f3e46" />
             <p>姓名：{me.name}</p>
-            <p>角色：{me.role === 'admin' ? '管理者' : me.role === 'student' ? '學生' : '老師'}</p>
+            <p>身分：{me.roles.map((r) => ROLES[r]).join('、')}</p>
             <p>帳號：{me.username}</p>
           </div>
           <div>
@@ -24,11 +44,17 @@ function ProfileForm({ me }: { me: Me }) {
               <div className="fld">
                 <label htmlFor="pfName">顯示名稱</label>
                 <input
-                  className="in"
+                  className={'in' + (err ? ' bad' : '')}
                   id="pfName"
-                  value={me.role === 'student' ? me.name : me.name + ' 老師'}
-                  readOnly
+                  value={name}
+                  maxLength={16}
+                  readOnly={!canRename}
+                  onChange={(e) => {
+                    setName(e.target.value)
+                    setErr('')
+                  }}
                 />
+                <FieldError msg={err} />
               </div>
               <div className="fld">
                 <label htmlFor="pfLang">介面語言</label>
@@ -40,26 +66,17 @@ function ProfileForm({ me }: { me: Me }) {
             </div>
             <div className="note blue" style={{ marginTop: 16 }}>
               <Icon n="info" />
-              {me.role === 'student'
-                ? '依個資規範，本系統不儲存學生的護照、居留證與聯絡方式。'
-                : '依個資規範，本系統不儲存教師 Email 與電話。'}
-              權限：{ROLES[me.role]}
+              <div>
+                {isStudent
+                  ? '依個資規範，本系統不儲存學生的護照、居留證與聯絡方式。'
+                  : '依個資規範，本系統不儲存教師 Email 與電話。'}
+              </div>
             </div>
           </div>
         </div>
       </div>
       <div className="mf">
-        <button
-          className="btn big ok"
-          onClick={() => {
-            closeModal()
-            if (l !== lang) {
-              setLang(l)
-              if (l === 'zh') location.reload()
-            }
-            toast('已儲存個人設定')
-          }}
-        >
+        <button className="btn big ok" onClick={save}>
           <Icon n="save" /> 儲存
         </button>
         <button className="btn big grey" onClick={closeModal}>
@@ -69,7 +86,8 @@ function ProfileForm({ me }: { me: Me }) {
     </>
   )
 }
-export const openProfileModal = (me: Me) => openModal({ title: '個人設定', raw: true, body: <ProfileForm me={me} /> })
+export const openProfileModal = (me: Me, setUser?: (u: Me) => void) =>
+  openModal({ title: '個人設定', raw: true, body: <ProfileForm me={me} setUser={setUser} /> })
 
 /** 變更密碼（真的寫入資料庫；成功後其他裝置的登入會失效） */
 export function PasswordForm({

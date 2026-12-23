@@ -1,13 +1,13 @@
 // 學生端：只能讀自己的課表與分班結果、提出／撤回調整時段申請
 import { Router } from 'express'
-import { SLOT_CODES, studentRequestSchema, TERM, type StudentHome } from '@sched/shared'
+import { SLOT_CODES, slotTag, studentRequestSchema, type StudentHome } from '@sched/shared'
 import { exec, pool, q } from '../db/pool'
 import { audit } from '../lib/audit'
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors'
 import { localNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body } from '../middleware/validate'
-import { loadCourses, loadRooms, loadTeachers, toStudent } from '../services/repo'
+import { loadCourses, loadRooms, loadStudent, loadTeachers, pickTerm } from '../services/repo'
 import { loadNotices, markRead } from '../services/notices'
 import { loadStudentRequests } from '../services/requests'
 
@@ -20,10 +20,21 @@ const myId = (req: Parameters<Parameters<typeof studentRouter.get>[1]>[0]) => {
   return id
 }
 
+/** 學生目前要看的季別：本季優先，其次是最近的一季 */
+async function myTerm(sbx: string, id: string) {
+  const [r] = await q<{ id: string }>(
+    pool,
+    `SELECT t.id FROM enrollments e JOIN terms t ON t.sandbox_id = e.sandbox_id AND t.id = e.term_id
+     WHERE e.sandbox_id = ? AND e.student_id = ? ORDER BY t.state = 'current' DESC, t.start_date DESC LIMIT 1`,
+    [sbx, id],
+  )
+  if (!r) throw notFound('找不到你的報名資料，請聯絡教務單位')
+  return pickTerm(pool, sbx, r.id)
+}
+
 async function home(sbx: string, id: string): Promise<StudentHome> {
-  const [row] = await q(pool, 'SELECT * FROM students WHERE sandbox_id = ? AND id = ?', [sbx, id])
-  if (!row) throw notFound('找不到你的學生資料，請聯絡教務單位')
-  const s = toStudent(row)
+  const term = await myTerm(sbx, id)
+  const s = (await loadStudent(pool, sbx, term.id, id))!
   const [courses, teachers, rooms, requests, notices] = await Promise.all([
     loadCourses(pool, sbx),
     loadTeachers(pool, sbx),
@@ -45,18 +56,18 @@ async function home(sbx: string, id: string): Promise<StudentHome> {
       code: s.code,
       forced: s.forced,
     },
-    term: TERM,
+    term,
     // 只回傳自己有修的課；草稿（尚未發布）的課不給學生看
     courses: courses
-      .filter((c) => c.status === '正常' && c.students.includes(id))
-      .sort((a, b) => a.day - b.day || a.start - b.start)
+      .filter((c) => c.term === term.id && c.status === '正常' && c.students.includes(id))
+      .sort((a, b) => a.days[0]! - b.days[0]! || a.start - b.start)
       .map((c) => ({
         id: c.id,
         code: c.code,
         name: c.name,
         type: c.type,
         level: c.level,
-        day: c.day,
+        days: c.days,
         start: c.start,
         dur: c.dur,
         room: c.room,
@@ -84,9 +95,9 @@ studentRouter.post('/requests', async (req, res) => {
   const v = body(req, studentRequestSchema)
   const sbx = req.sandbox!.id
   const id = myId(req)
-  const [s] = await q(pool, 'SELECT pref_code FROM students WHERE sandbox_id = ? AND id = ?', [sbx, id])
-  if (!s) throw notFound('找不到你的學生資料，請聯絡教務單位')
-  if (s.pref_code === v.want) throw badRequest('這就是你目前的時段，請選擇其他時段')
+  const term = (await myTerm(sbx, id)).id
+  const s = (await loadStudent(pool, sbx, term, id))!
+  if (s.code === v.want) throw badRequest('這就是你目前的時段，請選擇其他時段')
   const [{ n }] = await q<{ n: number }>(
     pool,
     "SELECT COUNT(*) AS n FROM student_requests WHERE sandbox_id = ? AND student_id = ? AND status = '待審核'",
@@ -95,10 +106,10 @@ studentRouter.post('/requests', async (req, res) => {
   if (n > 0) throw conflict('你已經有一筆待審核的申請，請等承辦人員回覆，或先撤回原本的申請')
   await exec(
     pool,
-    'INSERT INTO student_requests (sandbox_id, student_id, from_code, want_code, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [sbx, id, s.pref_code, v.want, v.reason, '待審核', localNow()],
+    'INSERT INTO student_requests (sandbox_id, student_id, term_id, from_code, want_code, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [sbx, id, term, s.code, v.want, v.reason, '待審核', localNow()],
   )
-  await audit(req, '申請', `學生 ${id} 申請調整時段 → ${SLOT_CODES[v.want]}`)
+  await audit(req, '申請', `學生 ${id} 申請調整時段 → ${slotTag(v.want)} ${SLOT_CODES[v.want]}`)
   res.status(201).json(await home(sbx, id))
 })
 

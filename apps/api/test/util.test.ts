@@ -17,7 +17,7 @@ describe('工具函式', () => {
     const saved = config.clientIpHeaders
     config.clientIpHeaders = ['cf-connecting-ip']
     try {
-      expect(clientIp(fakeReq({ 'cf-connecting-ip': '60.248.142.180' }))).toBe('60.248.142.180')
+      expect(clientIp(fakeReq({ 'cf-connecting-ip': '203.0.113.180' }))).toBe('203.0.113.180')
       expect(clientIp(fakeReq({ 'cf-connecting-ip': 'not-an-ip' }))).toBe('10.0.0.1')
       expect(clientIp(fakeReq({}))).toBe('10.0.0.1')
     } finally {
@@ -30,7 +30,7 @@ describe('工具函式', () => {
   })
 
   it('IP 遮罩', () => {
-    expect(maskIp('60.248.142.180')).toBe('60.248.142.x')
+    expect(maskIp('203.0.113.180')).toBe('203.0.113.x')
     expect(maskIp('::ffff:10.1.2.3')).toBe('10.1.2.x')
   })
 })

@@ -8,7 +8,7 @@ declare global {
         id: number
         username: string
         name: string
-        role: Role
+        roles: Role[]
         teacherId: string | null
         studentId?: string | null
         mustChangePassword: boolean

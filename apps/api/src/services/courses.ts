@@ -1,0 +1,81 @@
+// 課程寫入：主檔、上課日、學生名單一起處理（都在同一個交易裡呼叫）
+import type { Course, CourseCreate } from '@sched/shared'
+import { exec, type Db } from '../db/pool'
+import { nextId } from './repo'
+
+export async function setStudents(db: Db, sbx: string, courseId: string, students: string[]) {
+  await exec(db, 'DELETE FROM course_students WHERE sandbox_id = ? AND course_id = ?', [sbx, courseId])
+  const uniq = [...new Set(students)]
+  if (uniq.length)
+    await exec(db, 'INSERT INTO course_students (sandbox_id, course_id, student_id, position) VALUES ?', [
+      uniq.map((s, i) => [sbx, courseId, s, i]),
+    ])
+}
+
+export async function setDays(db: Db, sbx: string, courseId: string, days: number[]) {
+  await exec(db, 'DELETE FROM course_days WHERE sandbox_id = ? AND course_id = ?', [sbx, courseId])
+  await exec(db, 'INSERT INTO course_days (sandbox_id, course_id, day) VALUES ?', [days.map((d) => [sbx, courseId, d])])
+}
+
+type NewCourse = Omit<CourseCreate, 'teacher'> & { teacher: string | null }
+
+export async function insertCourse(db: Db, sbx: string, c: NewCourse) {
+  const id = await nextId(db, 'courses', sbx, 'C', 3)
+  await exec(
+    db,
+    `INSERT INTO courses (sandbox_id, id, term, type, name, level, start_hour, duration, teacher_id, room_id, cap,
+       repeat_rule, repeat_until, repeat_count, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      sbx,
+      id,
+      c.term,
+      c.type,
+      c.name,
+      c.type === '選修' ? '—' : c.level,
+      c.start,
+      c.dur,
+      c.teacher,
+      c.room,
+      c.cap,
+      c.repeat.rule,
+      c.repeat.until,
+      c.repeat.count,
+      c.status,
+    ],
+  )
+  await setDays(db, sbx, id, c.days)
+  await setStudents(db, sbx, id, c.type === '選修' ? [] : c.students)
+  return id
+}
+
+const COLS: Record<string, string> = {
+  type: 'type',
+  name: 'name',
+  level: 'level',
+  start: 'start_hour',
+  dur: 'duration',
+  teacher: 'teacher_id',
+  room: 'room_id',
+  cap: 'cap',
+  status: 'status',
+}
+export async function updateCourse(db: Db, sbx: string, id: string, patch: Partial<Course>) {
+  const sets: [string, unknown][] = Object.entries(patch)
+    .filter(([k]) => k in COLS)
+    .map(([k, v]) => [COLS[k]!, k === 'teacher' ? v || null : v])
+  if (patch.repeat)
+    sets.push(
+      ['repeat_rule', patch.repeat.rule],
+      ['repeat_until', patch.repeat.until],
+      ['repeat_count', patch.repeat.count],
+    )
+  if (sets.length)
+    await exec(db, `UPDATE courses SET ${sets.map(([k]) => `${k} = ?`).join(', ')} WHERE sandbox_id = ? AND id = ?`, [
+      ...sets.map(([, v]) => v),
+      sbx,
+      id,
+    ])
+  if (patch.days) await setDays(db, sbx, id, patch.days)
+  if (patch.students) await setStudents(db, sbx, id, patch.students)
+}

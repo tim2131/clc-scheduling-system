@@ -1,13 +1,22 @@
-// 管理者審核學生的調整時段申請；同意時寫入學生的偏好時段與「必排時段＋理由」
+// 管理者審核學生的調整時段申請；同意時寫入學生這一季的編號時段與「必排時段＋理由」
 import { Router } from 'express'
-import { DAYS, findTransferCourse, hs, requestDecideSchema, SLOT_CODES, TERM } from '@sched/shared'
+import {
+  courseTime,
+  findTransferCourse,
+  hl2,
+  hs,
+  requestDecideSchema,
+  SLOT_CODES,
+  slotStart,
+  slotTag,
+} from '@sched/shared'
 import { exec, pool, q, tx } from '../db/pool'
 import { audit } from '../lib/audit'
 import { badRequest, conflict, notFound } from '../lib/errors'
 import { localNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body } from '../middleware/validate'
-import { loadCourses, loadStudents } from '../services/repo'
+import { loadCourses, loadStudent, loadStudents, pickTerm } from '../services/repo'
 import { notify } from '../services/notices'
 import { loadRequests } from '../services/requests'
 
@@ -23,18 +32,18 @@ requestsRouter.post('/:rid/decide', async (req, res) => {
     const [r] = await q(conn, 'SELECT * FROM student_requests WHERE sandbox_id = ? AND id = ? FOR UPDATE', [sbx, rid])
     if (!r) throw notFound('找不到這筆申請')
     if (r.status !== '待審核') throw conflict('這筆申請已經審核過了')
-    const label = SLOT_CODES[r.want_code as string] ?? (r.want_code as string)
+    const want = r.want_code as string
+    const label = `${slotTag(want)} ${SLOT_CODES[want] ?? ''}`
+    const term = (await pickTerm(conn, sbx, r.term_id)).id
     let moved = ''
     if (v.approve) {
       // 有同級、同時段、還有名額的班就直接轉班；沒有的話先標記必排，排課時再安排
-      const [st] = await q(conn, 'SELECT id, level FROM students WHERE sandbox_id = ? AND id = ?', [sbx, r.student_id])
+      const st = await loadStudent(conn, sbx, term, r.student_id as string)
       const courses = await loadCourses(conn, sbx)
-      const target = st
-        ? findTransferCourse(courses, { id: st.id as string, level: st.level as string }, r.want_code as string, TERM)
-        : null
+      const target = st ? findTransferCourse(courses, st, want, term) : null
       if (target) {
         const old = courses.filter(
-          (c) => c.term === TERM && c.type !== '選修' && c.students.includes(r.student_id as string),
+          (c) => c.term === term && c.type !== '選修' && c.students.includes(r.student_id as string),
         )
         if (old.length)
           await exec(conn, 'DELETE FROM course_students WHERE sandbox_id = ? AND student_id = ? AND course_id IN (?)', [
@@ -47,16 +56,24 @@ requestsRouter.post('/:rid/decide', async (req, res) => {
           'INSERT INTO course_students (sandbox_id, course_id, student_id, position) VALUES (?, ?, ?, ?)',
           [sbx, target.id, r.student_id, target.students.length],
         )
-        moved = `${target.code}（${DAYS[target.day - 1]} ${hs(target.start)}–${hs(target.start + target.dur)}・${target.room} 教室）`
+        moved = `${target.code}（${courseTime(target)}・${target.room} 教室）`
       }
-      // 偏好時段改成申請的時段，並標記「必排」，之後重新排課也會照這個時段安排
-      await exec(conn, 'UPDATE students SET pref_code = ?, pref = ?, forced = ? WHERE sandbox_id = ? AND id = ?', [
-        r.want_code,
-        label,
-        JSON.stringify({ slot: label, why: ('學生申請：' + String(r.reason)).slice(0, 100) }),
-        sbx,
-        r.student_id,
-      ])
+      // 編號時段改成申請的時段，並標記「必排」，之後重新排課也會照這個時段安排
+      const from = slotStart(want)
+      await exec(
+        conn,
+        'UPDATE enrollments SET slot_code = ?, forced = ? WHERE sandbox_id = ? AND term_id = ? AND student_id = ?',
+        [
+          want,
+          JSON.stringify({
+            slot: `${hl2(from).slice(0, 2)} ${hs(from)}–${hs(from + 2)}`,
+            why: ('學生申請：' + String(r.reason)).slice(0, 100),
+          }),
+          sbx,
+          term,
+          r.student_id,
+        ],
+      )
     }
     const reply =
       v.reply ||
@@ -85,9 +102,10 @@ requestsRouter.post('/:rid/decide', async (req, res) => {
       conn,
     )
   })
+  const term = (await pickTerm(pool, sbx, req.query.term)).id
   const [requests, students, courses] = await Promise.all([
     loadRequests(pool, sbx),
-    loadStudents(pool, sbx),
+    loadStudents(pool, sbx, term),
     loadCourses(pool, sbx),
   ])
   res.json({ requests, students, courses })

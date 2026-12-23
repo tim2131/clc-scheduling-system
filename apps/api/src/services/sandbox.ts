@@ -6,7 +6,11 @@ import type { PoolConnection } from 'mysql2/promise'
 import { config } from '../config'
 import { exec, pool, q, tx, type Db } from '../db/pool'
 import { logger } from '../lib/logger'
+import { localNow } from '../lib/time'
 import seed from '../db/seed.json' with { type: 'json' }
+
+/** 示範資料結構有變時加一：帶著舊版沙盒回來的訪客會自動換到新的示範環境 */
+export const SEED_VERSION = 2
 
 export const BCRYPT_COST = config.isTest ? 4 : 12
 
@@ -14,10 +18,11 @@ export const BCRYPT_COST = config.isTest ? 4 : 12
 let demoHashes: Promise<Record<string, string>> | null = null
 function getDemoHashes() {
   demoHashes ??= (async () => {
-    const [admin, teacher, first, student] = DEMO_ACCOUNTS
+    const [admin, teacher, placer, first, student] = DEMO_ACCOUNTS
     return {
       admin: await bcrypt.hash(admin.password, BCRYPT_COST),
       teacher: await bcrypt.hash(teacher.password, BCRYPT_COST),
+      placer: await bcrypt.hash(placer.password, BCRYPT_COST),
       firstLogin: await bcrypt.hash(first.password, BCRYPT_COST),
       student: await bcrypt.hash(student.password, BCRYPT_COST),
     }
@@ -32,9 +37,18 @@ async function bulk(conn: PoolConnection, table: string, cols: string[], rows: u
   await exec(conn, `INSERT INTO ${table} (${cols.join(', ')}) VALUES ?`, [rows])
 }
 
+/** N 天後的日期（中心當地時間），YYYY-MM-DD */
+const daysLater = (n: number) => localNow(new Date(Date.now() + n * 864e5)).slice(0, 10)
+
 /** 寫入示範資料（沙盒必須是空的） */
 export async function seedSandbox(conn: PoolConnection, sbx: string) {
   const hashes = await getDemoHashes()
+  await bulk(
+    conn,
+    'terms',
+    ['sandbox_id', 'id', 'program', 'start_date', 'end_date', 'weeks', 'state', 'position'],
+    seed.terms.map((t, i) => [sbx, t.id, t.program, t.start, t.end, t.weeks, t.state, i]),
+  )
   await bulk(
     conn,
     'rooms',
@@ -51,11 +65,13 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
       'title',
       'type',
       'base_hours',
+      'max_hours',
+      'online',
       'extra_hours',
       'levels',
       'wishes',
       'others',
-      'avail',
+      'wish_at',
       'history',
       'active',
     ],
@@ -66,11 +82,13 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
       t.title,
       t.type,
       t.base,
+      t.base * 2,
+      t.online ? 1 : 0,
       t.extra,
       j(t.lv),
       t.wishes ? j(t.wishes) : null,
       j(t.others),
-      j(t.avail),
+      t.wishAt,
       j(t.hist),
       t.active ? 1 : 0,
     ]),
@@ -78,58 +96,64 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
   await bulk(
     conn,
     'students',
-    [
-      'sandbox_id',
-      'id',
-      'zh',
-      'en',
-      'nat',
-      'level',
-      'sec',
-      'pref_code',
-      'type',
-      'gap',
-      'special',
-      'enroll',
-      'pref',
-      'forced',
-      'notes',
-      'tests',
-      'hours',
-      'attendance',
-      'history',
-      'judge',
-      'sug',
-      'active',
-      'entry',
-      'renew',
-    ],
+    ['sandbox_id', 'id', 'zh', 'en', 'nat', 'special', 'enroll', 'notes', 'history', 'active', 'entry'],
     seed.students.map((s) => [
       sbx,
       s.id,
       s.zh,
       s.en,
       s.nat,
-      s.level,
-      s.sec,
-      s.code,
-      s.type,
-      s.gap,
       s.special,
       s.enroll,
-      s.pref,
-      s.forced ? j(s.forced) : null,
       j(s.notes),
-      j(s.tests),
-      s.hours,
-      s.att,
       j(s.hist),
-      s.judge,
-      s.sug,
       s.active ? 1 : 0,
       s.entry,
-      s.renew,
     ]),
+  )
+  await bulk(
+    conn,
+    'enrollments',
+    [
+      'sandbox_id',
+      'term_id',
+      'student_id',
+      'level',
+      'slot_code',
+      'type',
+      'gap',
+      'forced',
+      'tests',
+      'hours',
+      'attendance',
+      'suggested',
+      'judge',
+      'judged_by',
+      'judged_at',
+      'judge_reason',
+      'renew',
+    ],
+    seed.students.flatMap((s) =>
+      s.e.map((e) => [
+        sbx,
+        e.term,
+        s.id,
+        e.level,
+        e.code,
+        e.type,
+        e.gap,
+        e.forced ? j(e.forced) : null,
+        j(e.tests),
+        e.hours,
+        e.att,
+        e.sug,
+        e.judge,
+        e.judgeBy,
+        e.judgeAt,
+        e.judgeWhy,
+        e.renew,
+      ]),
+    ),
   )
   await bulk(
     conn,
@@ -141,13 +165,12 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
       'type',
       'name',
       'level',
-      'day',
       'start_hour',
       'duration',
       'teacher_id',
       'room_id',
       'cap',
-      'repeat_text',
+      'repeat_rule',
       'status',
     ],
     seed.courses.map((c) => [
@@ -157,15 +180,20 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
       c.type,
       c.name,
       c.level,
-      c.day,
       c.start,
       c.dur,
       c.teacher,
       c.room,
       c.cap,
-      c.repeat,
+      c.repeat.rule,
       c.status,
     ]),
+  )
+  await bulk(
+    conn,
+    'course_days',
+    ['sandbox_id', 'course_id', 'day'],
+    seed.courses.flatMap((c) => c.days.map((d) => [sbx, c.id, d])),
   )
   await bulk(
     conn,
@@ -180,7 +208,7 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
       'sandbox_id',
       'username',
       'name',
-      'role',
+      'roles',
       'teacher_id',
       'password_hash',
       'must_change_pw',
@@ -191,7 +219,7 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
       sbx,
       a.username,
       a.name,
-      a.role,
+      a.roles.join(','),
       a.teacherId,
       hashes[a.password as keyof typeof hashes],
       a.password === 'firstLogin' ? 1 : 0,
@@ -203,17 +231,18 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
   await bulk(
     conn,
     'users',
-    ['sandbox_id', 'username', 'name', 'role', 'student_id', 'password_hash', 'must_change_pw', 'status'],
+    ['sandbox_id', 'username', 'name', 'roles', 'student_id', 'password_hash', 'must_change_pw', 'status'],
     seed.students.filter((s) => s.active).map((s) => [sbx, s.id, s.zh, 'student', s.id, hashes.student, 0, '啟用']),
   )
   // 一筆待審核的調整申請，讓管理者一進來就看得到這個流程
-  const req = seed.students.find((s) => s.id === 'S1150204')
+  const req = seed.students.find((s) => s.id === 'S1150202')
   if (req) {
+    const e = req.e[0]!
     await bulk(
       conn,
       'student_requests',
-      ['sandbox_id', 'student_id', 'from_code', 'want_code', 'reason', 'status', 'created_at'],
-      [[sbx, req.id, req.code, '111', '下午要到餐廳打工，希望改到上午 08–10 的班。', '待審核', '2026-11-26 19:42:00']],
+      ['sandbox_id', 'student_id', 'term_id', 'from_code', 'want_code', 'reason', 'status', 'created_at'],
+      [[sbx, req.id, e.term, e.code, '2', '早上八點要打工，希望改到 10–12 的班。', '待審核', '2026-12-17 19:42:00']],
     )
   }
   // 示範通知：分班結果公布（學生）、本季課表發布（老師）
@@ -228,19 +257,19 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
         'S1150201',
         '分班',
         '本季分班結果已公布',
-        '你被編入 A1-1 綜合聽讀（週一 08:00–10:00，26311 教室，王大明老師）。課表可在「我的課表與分班」查看；時段不方便可以提出調整申請。',
+        '你被編入 A1-1 綜合聽讀（週一至週五 08:00–10:00，26311 教室，王大明老師）。課表可在「我的課表與分班」查看；時段不方便可以提出調整申請。',
         '林佩君',
-        '2026-11-20 10:00:00',
+        '2026-12-02 10:00:00',
       ],
       [
         sbx,
         'teacher',
         'T001',
         '課表',
-        '115學年度第一學期課表已發布',
+        '2027冬季班課表已發布',
         '你本季的授課班級與時段已排定，請到「我的課表」確認；如需調整請聯絡排課老師。',
         '林佩君',
-        '2026-11-20 10:00:00',
+        '2026-12-02 10:00:00',
       ],
     ],
   )
@@ -254,7 +283,8 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
     conn,
     'settings',
     ['sandbox_id', 'k', 'v'],
-    Object.entries(seed.settings).map(([k, v]) => [sbx, k, j(v)]),
+    // 志願收集截止日跟著建立示範環境的日期走，訪客任何時候進來都還在收集期間
+    Object.entries({ ...seed.settings, wishEnd: daysLater(21) }).map(([k, v]) => [sbx, k, j(v)]),
   )
 }
 
@@ -272,12 +302,11 @@ export async function createSandbox(ip: string) {
   }
   const now = new Date()
   await tx(async (conn) => {
-    await exec(conn, 'INSERT INTO sandboxes (id, created_at, last_seen_at, ip_hash) VALUES (?, ?, ?, ?)', [
-      id,
-      now,
-      now,
-      hashIp(ip),
-    ])
+    await exec(
+      conn,
+      'INSERT INTO sandboxes (id, created_at, last_seen_at, ip_hash, seed_version) VALUES (?, ?, ?, ?, ?)',
+      [id, now, now, hashIp(ip), SEED_VERSION],
+    )
     await seedSandbox(conn, id)
   })
   logger.info({ sandbox: id.slice(0, 6) }, '已建立訪客沙盒')
@@ -287,11 +316,15 @@ export async function createSandbox(ip: string) {
 const CHILD_TABLES = [
   'notices',
   'student_requests',
+  'ignored_issues',
   'course_students',
+  'course_days',
   'courses',
+  'enrollments',
   'students',
   'teachers',
   'rooms',
+  'terms',
   'users',
   'logs',
   'settings',
@@ -309,8 +342,8 @@ export async function resetSandbox(sbx: string) {
 export async function findSandbox(db: Db, sbx: string) {
   const rows = await q<{ id: string; last_seen_at: string }>(
     db,
-    'SELECT id, last_seen_at FROM sandboxes WHERE id = ?',
-    [sbx],
+    'SELECT id, last_seen_at FROM sandboxes WHERE id = ? AND seed_version = ?',
+    [sbx, SEED_VERSION],
   )
   if (!rows[0]) return null
   const lastSeenAt = new Date(rows[0].last_seen_at.replace(' ', 'T') + 'Z')

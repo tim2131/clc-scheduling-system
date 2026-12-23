@@ -1,79 +1,113 @@
+// 老師：開課志願與可授課級數（收集期間可以修改，截止後只能看）
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { wishSchema, type Teacher } from '@sched/shared'
+import { wishError, type Teacher } from '@sched/shared'
 import { api } from '../../lib/api'
+import { slash } from '../../lib/date'
 import { run, useData, usePatch } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { toast } from '../../ui/store'
-import { AvailGrid, cleanWishes, WishEditor } from '../teachers/TeacherEdit'
+import { Panel } from '../common'
+import { fromWishState, LevelPicker, toWishState, WishEditor } from '../teachers/WishEditor'
 
-/** 老師視角：填寫自己的開課志願與偏好時段 */
 export default function MyWishPage() {
   const d = useData()
   const patch = usePatch()
   const nav = useNavigate()
-  const me = d.me.teacherId ? d.tById(d.me.teacherId) : undefined
-  const init = () => ({
-    wishes: me?.wishes ?? [],
-    others: (me?.others ?? []).map((o) => o.replace('其他：', '')),
-    noResp: !me?.wishes,
-  })
-  const [w, setW] = useState(init)
-  const [avail, setAvail] = useState<string[]>(me?.avail ?? [])
+  const me = d.tById(d.me.teacherId ?? '')
+  const [w, setW] = useState(() => toWishState(me))
+  const [lv, setLv] = useState<string[]>(me?.lv ?? [])
   const [busy, setBusy] = useState(false)
   if (!me)
     return (
-      <div className="panel">
-        <h2>[開課志願與偏好時段]</h2>
+      <Panel title="[開課志願與可授課級數]">
         <p>這個帳號沒有連結教師資料，請聯絡管理者。</p>
-      </div>
+      </Panel>
     )
-  const dirty = JSON.stringify([w, avail]) !== JSON.stringify([init(), me.avail])
+  const on = d.collecting
+  const end = slash(d.settings.wishEnd)
+  const v = fromWishState(w)
+  const dirty = JSON.stringify([v.wishes, v.others, lv]) !== JSON.stringify([me.wishes, me.others, me.lv])
+  const send = async () => {
+    const wishes = v.wishes ?? []
+    const e = wishError(wishes, v.others, lv, true)
+    if (e) return toast(e)
+    setBusy(true)
+    const r = await run(api.put<{ teacher: Teacher }>('/me/wishes', { wishes, others: v.others, lv }))
+    setBusy(false)
+    if (!r) return
+    patch.teacher(r.teacher)
+    setW(toWishState(r.teacher))
+    setLv(r.teacher.lv)
+    window.scrollTo(0, 0)
+    toast('已送出開課志願與可授課級數')
+  }
   return (
-    <div className="panel">
-      <h2>
-        [開課志願與偏好時段] <span className="sub">{me.name} 老師</span>
-      </h2>
+    <Panel
+      title={
+        <>
+          [開課志願與可授課級數]{' '}
+          <span className="sub">
+            {me.name} 老師・{d.next ? `${d.next.id}（${slash(d.next.start)} 開課）` : '下一季'}
+          </span>
+        </>
+      }
+    >
+      {!on ? (
+        <div className="note red" style={{ marginBottom: 22 }}>
+          <Icon n="lock" c="#b83a2e" />
+          <div>
+            <b>志願收集已截止</b>，目前只能查看。如需修改請聯絡排課老師。
+          </div>
+        </div>
+      ) : dirty ? (
+        <div className="note" style={{ marginBottom: 22 }} role="status">
+          <Icon n="excl" c="#28737d" />
+          <div>
+            <b>有修改尚未送出</b>，請按最下方「送出志願」，排課老師才看得到。
+          </div>
+        </div>
+      ) : me.wishes ? (
+        <div className="note blue" style={{ marginBottom: 22 }}>
+          <Icon n="check" c="#28737d" />
+          <div>
+            已送出{me.wishAt && `（${slash(me.wishAt)}）`}。{end} 截止前都可以修改，改完再按一次「送出志願」。
+          </div>
+        </div>
+      ) : (
+        <div className="note" style={{ marginBottom: 22 }}>
+          <Icon n="excl" c="#28737d" />
+          <div>尚未送出，{end} 截止。填好後請按最下方「送出志願」，排課老師才看得到。</div>
+        </div>
+      )}
       <h3>開課志願序</h3>
       <div className="box">
-        <WishEditor {...w} onChange={setW} />
+        <WishEditor value={w} onChange={setW} self disabled={!on} />
       </div>
-      <h3>可授課／偏好時段（點選切換）</h3>
+      <h3>可授課級數</h3>
       <div className="box">
-        <AvailGrid value={avail} onChange={setAvail} />
+        <LevelPicker value={lv} onChange={setLv} disabled={!on} />
       </div>
-      <div className="row" style={{ justifyContent: 'center', gap: 18 }}>
-        <button
-          className="btn big pri"
-          id="mwSave"
-          disabled={busy}
-          onClick={async () => {
-            const v = wishSchema.safeParse({ ...cleanWishes(w), avail })
-            if (!v.success) return toast(v.error.issues[0]?.message ?? '資料格式不正確')
-            setBusy(true)
-            const r = await run(api.put<{ teacher: Teacher }>('/me/wishes', v.data))
-            setBusy(false)
-            if (!r) return
-            patch.teacher(r.teacher)
-            toast('已送出開課志願與偏好時段')
-          }}
-        >
-          <Icon n="save" /> 送出志願
-        </button>
-        <button
-          className="btn big grey"
-          id="mwUndo"
-          onClick={() => {
-            if (dirty) {
-              setW(init())
-              setAvail(me.avail)
+      {on && (
+        <div className="row" style={{ justifyContent: 'center', gap: 18 }}>
+          <button type="button" className="btn big pri" disabled={busy} onClick={send}>
+            <Icon n="save" /> 送出志願
+          </button>
+          <button
+            type="button"
+            className="btn big grey"
+            onClick={() => {
+              if (!dirty) return nav('/mine')
+              setW(toWishState(me))
+              setLv(me.lv)
+              window.scrollTo(0, 0)
               toast('已還原為上次送出的內容')
-            } else nav('/mine')
-          }}
-        >
-          <Icon n="undo" /> {dirty ? '還原修改' : '返回課表'}
-        </button>
-      </div>
-    </div>
+            }}
+          >
+            <Icon n="undo" /> {dirty ? '還原修改' : '返回課表'}
+          </button>
+        </div>
+      )}
+    </Panel>
   )
 }

@@ -1,21 +1,24 @@
 import { useState } from 'react'
 import {
-  LEVELS,
+  levelName,
+  nextLevel,
   NOTE_CATEGORIES,
-  SLOT_CODES,
+  placement,
+  scoreLevel,
+  slotLabel,
+  SLOT_KEYS,
   SPECIAL_STATUSES,
-  TERM,
   type Student,
   type StudentNote,
 } from '@sched/shared'
 import { api } from '../../lib/api'
-import { run, useData, usePatch } from '../../state/data'
+import { run, useData, usePatch, withTerm } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { closeModal, confirmBox, openModal, toast } from '../../ui/store'
-import { hasLevel, LvChip, Options, TypeChip } from '../common'
+import { FieldError, hasLevel, LvChip, Options, TypeChip } from '../common'
+import { LEVEL_OPTIONS, TESTS } from './levels'
 
 const FORCED_SLOTS = ['上午（週一至週五 08:00–12:00）', '上午 08:00–10:00', '下午 13:00–15:00', '下午 15:00–17:00']
-const lvOf = (v: number, step = 120) => 'FEDCBA'[Math.min(5, Math.floor(v / step))]
 const placeholder = (cat: string) =>
   cat === '教室需求' ? '例如：需安排低樓層或無障礙教室' : cat === '時段需求' ? '例如：每週三下午無法上課' : '請輸入內容'
 
@@ -24,42 +27,61 @@ function StudentForm({ id }: { id: string }) {
   const patch = usePatch()
   const s = d.sById(id)
   const [level, setLevel] = useState(s && hasLevel(s.level) ? s.level : (s?.sug ?? 'A'))
-  const [code, setCode] = useState(s?.code ?? '111')
+  const [code, setCode] = useState(s?.code ?? '1')
   const [special, setSpecial] = useState(s?.special ?? '')
   const [notes, setNotes] = useState<StudentNote[]>(s?.notes.map((n) => [...n] as StudentNote) ?? [])
   const [forcedOn, setForcedOn] = useState(!!s?.forced)
   const [forced, setForced] = useState(s?.forced ?? { slot: FORCED_SLOTS[0]!, why: '' })
-  const [override, setOverride] = useState(false)
-  const [reason, setReason] = useState('')
+  const [why, setWhy] = useState(s?.judgeWhy ?? '')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
   if (!s) return <div className="mb">找不到這位學生</div>
-  const isAdmin = d.me.role === 'admin'
+  const changed = level !== s.sug
   const cur = d.studentCourses(s.id)
-  const place = cur.length ? '已編班' : s.type === 'new' ? '待分級' : '未編班'
+  const place = placement(s, d.list, d.term)
   const tot = 36
   const pres = Math.round((tot * s.att) / 100)
   const leave = Math.min(tot - pres, Math.round((tot - pres) * 0.6))
   const abs = tot - pres - leave
 
-  const save = async (judge: '判定完成' | '已同步') => {
-    if (override && level !== s.sug && !reason.trim()) return toast('請填寫覆寫判定原因')
-    const ns = notes.filter((n) => n[1].trim()).map((n) => [n[0], n[1].trim()] as StudentNote)
-    if (override && level !== s.sug && reason.trim())
-      ns.push(['其他', `覆寫判定（建議 ${s.sug} 級 → ${level} 級）：${reason.trim()}`])
-    const body = {
-      level,
-      code,
-      special,
-      notes: ns,
-      forced: forcedOn ? { slot: forced.slot, why: forced.why.trim() || '未填原因' } : null,
-      judge,
+  const save = async (sync: boolean) => {
+    if (changed && !why.trim()) {
+      setErr('請填寫改判原因')
+      document.getElementById('seWhy')?.focus()
+      return
     }
-    const r = await run(
-      api.patch<{ student: Student }>('/students/' + s.id, isAdmin ? body : { ...body, special: undefined }),
-    )
-    if (!r) return
-    patch.student(r.student)
-    closeModal()
-    toast(`已儲存 ${s.zh} 的判定與備註`)
+    setBusy(true)
+    try {
+      let student: Student | undefined
+      const r = await run(
+        api.patch<{ student: Student }>(withTerm('/students/' + s.id, d.term), {
+          code,
+          special,
+          notes: notes.filter((n) => n[1].trim()).map((n) => [n[0], n[1].trim()]),
+          forced: forcedOn ? { slot: forced.slot, why: forced.why.trim() || '未填原因' } : null,
+        }),
+      )
+      if (!r) return
+      student = r.student
+      const reason = changed ? why.trim() : ''
+      if (level !== s.level || reason !== s.judgeWhy) {
+        const j = await run(
+          api.post<{ students: Student[] }>(withTerm('/students/level', d.term), { ids: [s.id], level, why: reason }),
+        )
+        if (!j) return
+        student = j.students.find((x) => x.id === s.id)
+      }
+      if (sync && student?.judge !== '已同步') {
+        const y = await run(api.post<{ students: Student[] }>(withTerm('/students/sync', d.term), { ids: [s.id] }))
+        if (!y) return
+        student = y.students.find((x) => x.id === s.id)
+      }
+      if (student) patch.student(student)
+      closeModal()
+      toast(`已儲存 ${s.zh} 的判定與備註`)
+    } finally {
+      setBusy(false)
+    }
   }
   const toggle = async () => {
     if (s.active) {
@@ -70,7 +92,7 @@ function StudentForm({ id }: { id: string }) {
       })
       if (!ok) return
     }
-    const r = await run(api.patch<{ student: Student }>('/students/' + s.id, { active: !s.active }))
+    const r = await run(api.patch<{ student: Student }>(withTerm('/students/' + s.id, d.term), { active: !s.active }))
     if (!r) return
     patch.student(r.student)
     closeModal()
@@ -109,21 +131,13 @@ function StudentForm({ id }: { id: string }) {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>聽力</td>
-                  <td>{s.tests.listen}</td>
-                  <td>{lvOf(s.tests.listen)}</td>
-                </tr>
-                <tr>
-                  <td>閱讀</td>
-                  <td>{s.tests.read}</td>
-                  <td>{lvOf(s.tests.read)}</td>
-                </tr>
-                <tr>
-                  <td>綜合聽讀</td>
-                  <td>{s.tests.total}</td>
-                  <td>{lvOf(s.tests.total, 140)}</td>
-                </tr>
+                {TESTS.map(([n, k]) => (
+                  <tr key={k}>
+                    <td>{n}</td>
+                    <td>{s.tests[k] || '—'}</td>
+                    <td>{s.tests[k] ? scoreLevel(s.tests[k]) : '—'}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
             <h3>學習歷程換算</h3>
@@ -136,7 +150,7 @@ function StudentForm({ id }: { id: string }) {
                   {s.type === 'ret'
                     ? `回流生：已空 ${s.gap} 季，依最近一期（${s.hist[0] ? s.hist[0][0] + ' ' + s.hist[0][1] + '級' : '—'}）學習狀況判定${s.gap >= 2 ? '，建議重新分級測驗' : ''}`
                     : s.type === 'cont'
-                      ? `延續生：依最近一期（${s.hist[0] ? s.hist[0][0] + ' ' + s.hist[0][1] + '級' : '—'}）一季升一級`
+                      ? `延續生：本季 ${levelName(s.level)}，續讀後下一季升為 ${levelName(nextLevel(s.level))}`
                       : '新生：依分級測驗成績判定'}
                 </p>
               </div>
@@ -153,8 +167,8 @@ function StudentForm({ id }: { id: string }) {
               </thead>
               <tbody>
                 <tr>
-                  <td>{lvOf(s.tests.listen)}</td>
-                  <td>{lvOf(s.tests.read)}</td>
+                  <td>{s.tests.listen ? scoreLevel(s.tests.listen) : '—'}</td>
+                  <td>{s.tests.read ? scoreLevel(s.tests.read) : '—'}</td>
                   <td>建議 {s.sug} 級</td>
                 </tr>
               </tbody>
@@ -164,33 +178,42 @@ function StudentForm({ id }: { id: string }) {
               <LvChip l={s.sug} />
             </div>
             <div className="lvrow">
-              <span className="lab">老師最終判定級數 :</span>
+              <span className="lab">分班小組判定級數 :</span>
               <select
                 className="in"
                 id="seLv"
                 value={level}
                 onChange={(e) => setLevel(e.target.value)}
-                aria-label="老師最終判定級數"
+                aria-label="分班小組判定級數"
               >
-                <Options items={LEVELS.map((l) => [l, l + '級'] as const)} />
+                <Options items={LEVEL_OPTIONS} />
               </select>
             </div>
-            <label className="cb">
-              <input type="checkbox" id="seOv" checked={override} onChange={(e) => setOverride(e.target.checked)} />{' '}
-              確認修改系統建議級數，並將填寫覆寫原因
-            </label>
-            {override && (
+            {s.judgeBy && (
+              <p className="small muted" style={{ margin: '0 0 10px' }}>
+                判定紀錄：{s.judgeBy}
+                {s.judgeAt && `・${s.judgeAt}`}
+              </p>
+            )}
+            {changed && (
               <>
                 <p className="ovwarn">
-                  <Icon n="warn" c="#b7770f" /> 請填寫覆寫判定原因（會記錄在備註）
+                  <Icon n="warn" c="#b7770f" /> 和系統建議不同，請填寫改判原因（必填）
                 </p>
                 <textarea
-                  className="in"
-                  value={reason}
-                  maxLength={150}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="請輸入具體原因，例如：口語表現流利、學習週數換算錯誤..."
+                  className={'in' + (err ? ' bad' : '')}
+                  id="seWhy"
+                  value={why}
+                  maxLength={100}
+                  aria-label="改判原因"
+                  aria-invalid={!!err}
+                  onChange={(e) => {
+                    setWhy(e.target.value)
+                    setErr('')
+                  }}
+                  placeholder="例如：口語表現流利、學習週數換算錯誤"
                 />
+                <FieldError msg={err} />
               </>
             )}
             <h3>備註</h3>
@@ -273,18 +296,12 @@ function StudentForm({ id }: { id: string }) {
               <div className="fld">
                 <label htmlFor="seCode">編號時段 :</label>
                 <select className="in" id="seCode" value={code} onChange={(e) => setCode(e.target.value)}>
-                  <Options items={Object.entries(SLOT_CODES).map(([k, v]) => [k, k + '　' + v] as const)} />
+                  <Options items={SLOT_KEYS.map((k) => [k, slotLabel(k)] as const)} />
                 </select>
               </div>
               <div className="fld">
                 <label htmlFor="seSp">特殊身分 :</label>
-                <select
-                  className="in"
-                  id="seSp"
-                  value={special}
-                  disabled={!isAdmin}
-                  onChange={(e) => setSpecial(e.target.value)}
-                >
+                <select className="in" id="seSp" value={special} onChange={(e) => setSpecial(e.target.value)}>
                   <Options items={[...new Set([special, ...SPECIAL_STATUSES])].filter(Boolean)} />
                 </select>
               </div>
@@ -350,25 +367,31 @@ function StudentForm({ id }: { id: string }) {
                 </tr>
               </thead>
               <tbody>
-                {cur.slice(0, 1).map((c) => (
+                {cur.map((c) => (
                   <tr key={c.id}>
-                    <td>{TERM.match(/（(.*)）/)?.[1]}（本季）</td>
+                    <td>{c.term}</td>
                     <td>{c.code}</td>
                     <td>{c.name}</td>
                     <td>{d.tName(c.teacher)}</td>
                   </tr>
                 ))}
-                {s.hist.slice(s.type === 'cont' ? 1 : 0).map((h, i) => (
-                  <tr key={i}>
-                    <td>{h[0]}</td>
-                    <td>
-                      {h[1]}
-                      {s.sec}
-                    </td>
-                    <td>綜合聽讀</td>
-                    <td>{d.teachers[(i + s.sec) % 6]?.name}</td>
-                  </tr>
-                ))}
+                {s.hist
+                  .filter((h) => !cur.length || h[0] !== d.term)
+                  .map((h, i) => {
+                    // 從教師的授課紀錄對回當季、同級數的課
+                    const t = d.teachers.find((x) => x.hist.some((y) => y[0] === h[0] && y[2] === h[1]))
+                    return (
+                      <tr key={i}>
+                        <td>{h[0]}</td>
+                        <td>
+                          {h[1]}
+                          {s.code}
+                        </td>
+                        <td>{t?.hist.find((y) => y[0] === h[0] && y[2] === h[1])?.[1] ?? '綜合聽讀'}</td>
+                        <td>{t?.name ?? '—'}</td>
+                      </tr>
+                    )
+                  })}
                 {!cur.length && !s.hist.length && (
                   <tr>
                     <td colSpan={4} className="muted">
@@ -385,20 +408,18 @@ function StudentForm({ id }: { id: string }) {
         </div>
       </div>
       <div className="mf">
-        <button className="btn big pri" id="seSave" onClick={() => save('判定完成')}>
+        <button className="btn big pri" id="seSave" disabled={busy} onClick={() => save(false)}>
           <Icon n="save" /> 儲存判定
         </button>
-        <button className="btn big ol2" id="seSync" onClick={() => save('已同步')}>
+        <button className="btn big ol2" id="seSync" disabled={busy} onClick={() => save(true)}>
           <Icon n="syncFile" /> 同步至系統
         </button>
         <button className="btn big grey" onClick={closeModal}>
           <Icon n="undo" /> 返回取消
         </button>
-        {isAdmin && (
-          <button className="btn big rd" id="seDis" onClick={toggle}>
-            {s.active ? '停用學生' : '啟用學生'}
-          </button>
-        )}
+        <button className="btn big rd" id="seDis" onClick={toggle}>
+          {s.active ? '停用學生' : '啟用學生'}
+        </button>
       </div>
     </>
   )

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { DAYS, heat, hl, overCap, STUDENT_TYPES, type Course, type StudentType } from '@sched/shared'
+import { DAYS, heat, hs, overCap, STUDENT_TYPES, type Course, type StudentType } from '@sched/shared'
 import { useData } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { closeDrawer, openDrawer } from '../../ui/store'
@@ -17,7 +17,7 @@ function SlotCompareBody({ ids, d: day, h }: { ids: string[]; d: number; h: numb
     <>
       <p style={{ margin: '0 0 4px', fontSize: 17 }}>
         <b>
-          {DAYS[day - 1]} {hl(h)}
+          {DAYS[day - 1]} {hs(h)}
         </b>
         ・共 {l.length} 個班級
       </p>
@@ -42,9 +42,7 @@ function SlotCompareBody({ ids, d: day, h }: { ids: string[]; d: number; h: numb
               </h4>
               <div className="kv" style={{ fontSize: 14 }}>
                 <span>授課教師</span>
-                <div>
-                  {tc?.name}（{tc?.type}，時數 {d.tHours(c.teacher)}/{tc?.base}）
-                </div>
+                <div>{tc ? `${tc.name}（${tc.type}，時數 ${d.tHours(tc.id)}/${tc.base}）` : '待指派'}</div>
                 <span>教室</span>
                 <div>
                   {rm?.name}・容納 {rm?.cap} 人
@@ -90,14 +88,16 @@ function SlotCompareBody({ ids, d: day, h }: { ids: string[]; d: number; h: numb
               )}
               <div className="row" style={{ marginTop: 10 }}>
                 <button
+                  type="button"
                   className="btn xs"
                   style={{ background: '#fff', color: 'var(--teal)', borderColor: 'var(--teal)' }}
                   onClick={() => openCourseView(c.id)}
                 >
                   <Icon n="eye" /> 查看
                 </button>
-                {d.me.role === 'admin' && (
+                {d.can('admin') && (
                   <button
+                    type="button"
                     className="btn xs"
                     style={{ background: 'var(--teal)', color: '#fff' }}
                     onClick={() => {
@@ -114,7 +114,7 @@ function SlotCompareBody({ ids, d: day, h }: { ids: string[]; d: number; h: numb
         })}
       </div>
       <div className="row" style={{ marginTop: 16 }}>
-        <button className="btn sm ol" onClick={closeDrawer}>
+        <button type="button" className="btn sm ol" onClick={closeDrawer}>
           關閉
         </button>
       </div>
@@ -123,7 +123,7 @@ function SlotCompareBody({ ids, d: day, h }: { ids: string[]; d: number; h: numb
 }
 
 export function openSlotCompare(list: Course[], day: number, h: number) {
-  const ids = list.filter((c) => c.day === day && c.start <= h && h < c.start + c.dur).map((c) => c.id)
+  const ids = list.filter((c) => c.days.includes(day) && c.start <= h && h < c.start + c.dur).map((c) => c.id)
   openDrawer(
     <>
       <Icon n="compare" /> 同時段班級比對

@@ -1,46 +1,53 @@
-// 平板、手機：資料表比畫面寬時改成卡片（每一列一張卡、每格前面標上欄名），
-// 不用左右滑、右邊的操作按鈕也不會被切掉。只處理真的放不下的表格；行事曆、課表不處理。
-const SKIP = '.calwrap, .stu-week'
-let raf = 0
+// 平板、手機：欄位多的資料表改成卡片（每一列一張卡、每格前面標上欄名），不用左右滑。
+// 這裡只負責標記：4 欄以內直接縮進畫面（.fit），其他加上 .ctbl 與欄名；什麼寬度變成卡片由 CSS 決定。
+// 在 MutationObserver 裡同步處理，畫面出現前就標好，不會先閃一下表格
+const name = (th: Element) => (th.textContent ?? '').trim()
 
-function label(table: HTMLTableElement) {
-  const heads = Array.from(table.querySelectorAll<HTMLTableCellElement>('thead tr:last-child th'))
-  if (!heads.length) return
-  const names = heads.flatMap((th) => Array(th.colSpan || 1).fill((th.textContent || '').trim()))
-  table.querySelectorAll<HTMLTableRowElement>('tbody tr').forEach((tr) => {
-    let i = 0
-    Array.from(tr.cells).forEach((td) => {
-      const n = names[i] || ''
-      if (td.dataset.label !== n) td.dataset.label = n
-      i += td.colSpan || 1
+function mark(t: HTMLTableElement) {
+  if (t.matches('.ctbl:not([data-cards]),.avm')) return
+  const rows = t.querySelectorAll('thead tr')
+  const th = rows.length === 1 ? Array.from(rows[0]!.children) : []
+  if (!th.length) return
+  // classList.add 就算沒有變化也會觸發 MutationObserver，一定要先判斷，不然會無限循環
+  if (th.length <= 4) {
+    if (!t.classList.contains('fit')) t.classList.add('fit')
+    return
+  }
+  // 彈窗裡的表格維持原樣；以星期為欄的對照表可以左右滑
+  if ((t.closest('.mask') && !t.classList.contains('bwtbl')) || th.some((x) => /^(週一|Mon)$/.test(name(x)))) return
+  if (!t.dataset.cards) t.dataset.cards = '1'
+  if (!t.classList.contains('ctbl')) t.classList.add('ctbl')
+  for (const r of t.querySelectorAll('tbody tr')) {
+    let ttl = false
+    Array.from(r.children).forEach((d, i) => {
+      const n = th[i] ? name(th[i]!) : ''
+      let c = ''
+      let l = ''
+      if (!n && d.querySelector('input[type=checkbox]')) c = 'ck'
+      else if (!ttl) {
+        ttl = true
+        c = 'ttl'
+      } else if (/^(操作|操作項目|功能|處理|Actions?)$/.test(n)) c = 'opc'
+      else if (!name(d) && !d.querySelector('input,select,svg')) c = 'emp'
+      else l = n.replace(/^下一季課程／級數$/, '下一季').replace(/（.*）$/, '')
+      for (const k of ['ck', 'ttl', 'opc', 'emp'])
+        if (d.classList.contains(k) !== (k === c)) d.classList.toggle(k, k === c)
+      if (((d as HTMLElement).dataset.l ?? '') !== l) {
+        if (l) (d as HTMLElement).dataset.l = l
+        else delete (d as HTMLElement).dataset.l
+      }
     })
-  })
+  }
 }
-
-function update() {
-  raf = 0
-  const narrow = window.innerWidth < 1100
-  document.querySelectorAll<HTMLElement>('.scroll').forEach((wrap) => {
-    if (wrap.matches(SKIP)) return
-    const table = wrap.querySelector<HTMLTableElement>(':scope > table')
-    if (!table) return
-    label(table)
-    if (!narrow) { table.classList.remove('tbl-cards'); return }
-    // 先用一般表格量寬度，放不下才改成卡片
-    const was = table.classList.contains('tbl-cards')
-    if (was) table.classList.remove('tbl-cards')
-    const tooWide = table.scrollWidth > wrap.clientWidth + 4
-    table.classList.toggle('tbl-cards', tooWide)
-    wrap.classList.toggle('scroll-cards', tooWide)
-  })
-}
-const schedule = () => { if (!raf) raf = requestAnimationFrame(update) }
+const run = () => document.querySelectorAll<HTMLTableElement>('#main .tbl, .mask .tbl').forEach(mark)
 
 export function initTableCards() {
-  schedule()
-  window.addEventListener('resize', schedule)
-  new MutationObserver((list) => {
-    // 只在表格或頁面內容變動時重算（自己改 class／data-label 不會觸發 childList）
-    if (list.some((m) => m.type === 'childList')) schedule()
-  }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true })
+  run()
+  new MutationObserver(run).observe(document.getElementById('app') ?? document.body, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ['class'],
+  })
 }

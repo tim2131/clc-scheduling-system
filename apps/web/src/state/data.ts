@@ -1,91 +1,157 @@
-// 沙盒資料：登入後一次取回，寫入 API 回傳的新資料直接更新快取；衍生值（衝突、時數）在這裡統一計算
+// 沙盒資料：登入後取回目前季別的資料，寫入 API 回傳的新資料直接更新快取；衍生值（衝突、時數）在這裡統一計算
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import {
-  conflicts,
   conflictIds,
-  TERM,
+  conflictKey,
+  conflicts,
+  currentTerm,
+  followingTerm,
   teacherHours,
   teacherState,
+  termsOverlap,
+  weeklyHours,
+  wishCollecting,
   type Bootstrap,
   type Course,
+  type IgnoredIssue,
+  type Role,
   type Room,
   type Settings,
   type Student,
   type StudentRequest,
   type Teacher,
+  type Term,
 } from '@sched/shared'
-import { api } from '../lib/api'
+import { ymd } from '../lib/date'
 import { toast } from '../ui/store'
+import { bootstrapQuery } from './queries'
+import { getViewTerm, useViewTerm } from './view'
 
-const bootstrapQuery = { queryKey: ['bootstrap'], queryFn: () => api.get<Bootstrap>('/bootstrap'), staleTime: 60e3 }
-export const useBootstrap = (enabled: boolean) => useQuery({ ...bootstrapQuery, enabled })
+export const useBootstrap = (enabled: boolean) => useQuery({ ...bootstrapQuery(useViewTerm()), enabled })
+
+/** 預先載入另一季的資料，切換時就不用等 */
+export function usePrefetchTerm() {
+  const qc = useQueryClient()
+  return (term: string) => qc.prefetchQuery(bootstrapQuery(term))
+}
 
 export function useData() {
-  const { data } = useQuery({ ...bootstrapQuery, enabled: false })
-  if (!data) throw new Error('資料尚未載入')
-  return useDerived(data)
+  const { data } = useQuery({ ...bootstrapQuery(useViewTerm()), enabled: false })
+  // 換季別的同時換頁：新的頁面還沒有這一季的資料，先用畫面上原本的，載好會自動更新
+  const src = data ?? cache?.src
+  if (!src) throw new Error('資料尚未載入')
+  return useDerived(src)
 }
 
+function derive(d: Bootstrap) {
+  const tMap = new Map(d.teachers.map((t) => [t.id, t]))
+  const rMap = new Map(d.rooms.map((r) => [r.id, r]))
+  const sMap = new Map(d.students.map((s) => [s.id, s]))
+  const cMap = new Map(d.courses.map((c) => [c.id, c]))
+  const termById = new Map(d.terms.map((t) => [t.id, t]))
+  const cur = termById.get(d.term) ?? currentTerm(d.terms)
+  /** 目前季別的課程 */
+  const list = d.courses.filter((c) => c.term === cur.id)
+  /** 同一段期間其他類別的課程：教師、教室共用，要一起算 */
+  const others = d.courses.filter((c) => {
+    const t = termById.get(c.term)
+    return !!t && t.id !== cur.id && termsOverlap(t, cur)
+  })
+  const cf = conflicts([...list, ...others], d.terms).filter((x) => x.a.term === cur.id || x.b.term === cur.id)
+  const cfIds = conflictIds(cf)
+  const ignored = new Set(d.ignored.map((x) => x.key))
+  const base = currentTerm(d.terms)
+  const hoursOf = new Map<string, number>()
+  const hours = (id: string) => {
+    let h = hoursOf.get(id)
+    if (h === undefined) {
+      const t = tMap.get(id)
+      // 系統外的授課時數只算在本季（和本季同期的類別也一樣）
+      h = t ? teacherHours(termsOverlap(cur, base) ? t : { ...t, extra: 0 }, d.courses, cur.id, d.terms) : 0
+      hoursOf.set(id, h)
+    }
+    return h
+  }
+  const rmName = (id: string) => rMap.get(id)?.name ?? id
+  return {
+    ...d,
+    cur,
+    program: cur.program,
+    /** 四季班的本季、下一季 */
+    base,
+    next: followingTerm(d.terms, base.id),
+    list,
+    others,
+    termById: (id: string) => termById.get(id),
+    tById: (id: string) => tMap.get(id),
+    rById: (id: string) => rMap.get(id),
+    sById: (id: string) => sMap.get(id),
+    cById: (id: string) => cMap.get(id),
+    tName: (id: string) => (id ? (tMap.get(id)?.name ?? id) : '待指派'),
+    rName: rmName,
+    /** 目前季別的全部衝突，以及還沒按「請忽略」的 */
+    conflicts: cf,
+    openConflicts: cf.filter((x) => !ignored.has(conflictKey(x))),
+    isConf: (c: Course) => cfIds.has(c.id),
+    isIgnored: (key: string) => ignored.has(key),
+    tHours: hours,
+    tState: (t: Teacher) => teacherState(hours(t.id), t.base),
+    /** 冬季班 12 小時＋其他授課 5 小時 */
+    tSplit: (id: string) => {
+      const own = list.filter((c) => c.teacher === id).reduce((a, c) => a + weeklyHours(c), 0)
+      const rest = hours(id) - own
+      return `${shortTerm(cur)} ${own} 小時${rest > 0 ? `＋其他授課 ${rest} 小時` : ''}`
+    },
+    /** 學生在目前季別的班 */
+    studentCourses: (sid: string) => list.filter((c) => c.students.includes(sid)),
+    can: (...roles: Role[]) => d.me.roles.some((r) => roles.includes(r)),
+    collecting: wishCollecting(d.settings, ymd(new Date())),
+  }
+}
+export type Data = ReturnType<typeof derive>
+
+/** 去掉年份的短名稱：2027冬季班 → 冬季班 */
+export const shortTerm = (t: Pick<Term, 'id'>) => t.id.replace(/^\d{4}/, '')
+
+// 同一份資料在同一次畫面更新中只算一次（好幾個元件會同時用到）
+let cache: { src: Bootstrap; out: Data } | null = null
+/** 登出或換帳號時清掉前一個人的資料 */
+export const clearData = () => {
+  cache = null
+}
 function useDerived(d: Bootstrap) {
   return useMemo(() => {
-    const tMap = new Map(d.teachers.map((t) => [t.id, t]))
-    const rMap = new Map(d.rooms.map((r) => [r.id, r]))
-    const sMap = new Map(d.students.map((s) => [s.id, s]))
-    const cMap = new Map(d.courses.map((c) => [c.id, c]))
-    const cf = conflicts(d.courses)
-    const cfIds = conflictIds(d.courses)
-    const hours = (id: string) => {
-      const t = tMap.get(id)
-      return t ? teacherHours(t, d.courses) : 0
-    }
-    return {
-      ...d,
-      tById: (id: string) => tMap.get(id),
-      rById: (id: string) => rMap.get(id),
-      sById: (id: string) => sMap.get(id),
-      cById: (id: string) => cMap.get(id),
-      tName: (id: string) => tMap.get(id)?.name ?? id,
-      conflicts: cf,
-      isConf: (c: Course) => cfIds.has(c.id),
-      tHours: hours,
-      tState: (t: Teacher) => teacherState(hours(t.id), t.base),
-      /** 學生目前所在的本季班別 */
-      studentCourses: (sid: string, term = TERM) =>
-        d.courses.filter((c) => c.term === term && c.students.includes(sid)),
-    }
+    if (cache?.src !== d) cache = { src: d, out: derive(d) }
+    return cache.out
   }, [d])
 }
-export type Data = ReturnType<typeof useData>
 
-/** 用 API 回傳值更新快取的小工具 */
+/** 用 API 回傳值更新快取的小工具；課程、教師等是各季共用，學生名單只屬於目前這一季 */
 export function usePatch() {
   const qc = useQueryClient()
+  const all = (fn: (d: Bootstrap) => Partial<Bootstrap>) =>
+    qc.setQueriesData<Bootstrap>({ queryKey: ['bootstrap'] }, (d) => d && { ...d, ...fn(d) })
+  const here = (fn: (d: Bootstrap) => Partial<Bootstrap>) =>
+    qc.setQueryData<Bootstrap>(['bootstrap', getViewTerm()], (d) => d && { ...d, ...fn(d) })
   return {
-    courses: (courses: Course[]) => qc.setQueryData<Bootstrap>(['bootstrap'], (d) => d && { ...d, courses }),
-    teachers: (teachers: Teacher[]) => qc.setQueryData<Bootstrap>(['bootstrap'], (d) => d && { ...d, teachers }),
-    teacher: (t: Teacher) =>
-      qc.setQueryData<Bootstrap>(
-        ['bootstrap'],
-        (d) => d && { ...d, teachers: d.teachers.map((x) => (x.id === t.id ? t : x)) },
-      ),
-    students: (students: Student[]) => qc.setQueryData<Bootstrap>(['bootstrap'], (d) => d && { ...d, students }),
-    student: (s: Student) =>
-      qc.setQueryData<Bootstrap>(
-        ['bootstrap'],
-        (d) => d && { ...d, students: d.students.map((x) => (x.id === s.id ? s : x)) },
-      ),
-    rooms: (rooms: Room[]) => qc.setQueryData<Bootstrap>(['bootstrap'], (d) => d && { ...d, rooms }),
-    room: (r: Room) =>
-      qc.setQueryData<Bootstrap>(
-        ['bootstrap'],
-        (d) => d && { ...d, rooms: d.rooms.map((x) => (x.id === r.id ? r : x)) },
-      ),
-    settings: (settings: Settings) => qc.setQueryData<Bootstrap>(['bootstrap'], (d) => d && { ...d, settings }),
-    requests: (requests: StudentRequest[]) => qc.setQueryData<Bootstrap>(['bootstrap'], (d) => d && { ...d, requests }),
+    courses: (courses: Course[]) => all(() => ({ courses })),
+    teachers: (teachers: Teacher[]) => all(() => ({ teachers })),
+    teacher: (t: Teacher) => all((d) => ({ teachers: d.teachers.map((x) => (x.id === t.id ? t : x)) })),
+    students: (students: Student[]) => here(() => ({ students })),
+    student: (s: Student) => here((d) => ({ students: d.students.map((x) => (x.id === s.id ? s : x)) })),
+    rooms: (rooms: Room[]) => all(() => ({ rooms })),
+    room: (r: Room) => all((d) => ({ rooms: d.rooms.map((x) => (x.id === r.id ? r : x)) })),
+    settings: (settings: Settings) => all(() => ({ settings })),
+    terms: (terms: Term[]) => all(() => ({ terms })),
+    ignored: (ignored: IgnoredIssue[]) => all(() => ({ ignored })),
+    requests: (requests: StudentRequest[]) => all(() => ({ requests })),
     reload: () => qc.invalidateQueries({ queryKey: ['bootstrap'] }),
   }
 }
+
+/** 學生相關 API 都要帶季別 */
+export const withTerm = (url: string, term: string) => `${url}?term=${encodeURIComponent(term)}`
 
 /** 呼叫 API 並把錯誤用 toast 顯示；成功回傳結果，失敗回傳 null */
 export async function run<T>(p: Promise<T>, onError?: (msg: string) => void): Promise<T | null> {

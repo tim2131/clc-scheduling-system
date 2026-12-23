@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { config } from './config'
 import { pool } from './db/pool'
 import { logger } from './lib/logger'
-import { loadUser, requireAuth } from './middleware/auth'
+import { hasRole, loadUser, requireAuth } from './middleware/auth'
 import { csrfProtection } from './middleware/csrf'
 import { errorHandler, notFoundHandler } from './middleware/error'
 import { forbidden } from './lib/errors'
@@ -19,12 +19,15 @@ import { adminRouter } from './routes/admin'
 import { authRouter } from './routes/auth'
 import { bootstrapRouter } from './routes/bootstrap'
 import { coursesRouter } from './routes/courses'
+import { ignoredRouter } from './routes/ignored'
+import { importRouter } from './routes/import'
 import { nextTermRouter } from './routes/nextterm'
 import { roomsRouter } from './routes/rooms'
 import { requestsRouter } from './routes/requests'
 import { studentRouter } from './routes/student'
 import { studentsRouter } from './routes/students'
 import { teachersRouter } from './routes/teachers'
+import { termsRouter } from './routes/terms'
 
 export function createApp() {
   const app = express()
@@ -94,7 +97,7 @@ export function createApp() {
   // 學生帳號只能用 /my（自己的課表與申請）；其餘 API 一律擋下
   authed.use('/my', studentRouter)
   authed.use((req, _res, next) => {
-    if (req.user?.role === 'student') throw forbidden()
+    if (hasRole(req, 'student')) throw forbidden()
     next()
   })
   authed.use(bootstrapRouter)
@@ -104,6 +107,9 @@ export function createApp() {
   authed.use('/students', studentsRouter)
   authed.use('/rooms', roomsRouter)
   authed.use('/nextterm', nextTermRouter)
+  authed.use('/terms', termsRouter)
+  authed.use('/ignored', ignoredRouter)
+  authed.use('/import', importRouter)
   authed.use('/requests', requestsRouter)
   api.use(authed)
 
