@@ -263,7 +263,7 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
           <span className="selbar">
             <span className={sel.size ? undefined : 'muted'}>已勾選 {sel.size} 位</span>
             {sel.size > 0 && (
-              <button type="button" className="btn xs ol" id="sNone" onClick={() => setSel(new Set())}>
+              <button type="button" className="btn xs vw" id="sNone" onClick={() => setSel(new Set())}>
                 取消勾選
               </button>
             )}
