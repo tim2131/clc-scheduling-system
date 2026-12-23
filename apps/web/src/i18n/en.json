@@ -1917,5 +1917,13 @@
   "{0} {1} 小時＋其他授課 {2} 小時": "{0} {1} hr + {2} hr other teaching",
   "影響天數(每週)：{0} 天": "Days affected (weekly): {0}",
   "{0}.xlsx 已下載": "{0}.xlsx downloaded",
-  "，{0} 筆錯誤未匯入。": "; {0} with errors skipped."
+  "，{0} 筆錯誤未匯入。": "; {0} with errors skipped.",
+  "姓名與職稱": "Name & Title",
+  "已授課／基本時數": "Hours / Base",
+  "清單": "List",
+  "卡片": "Cards",
+  "顯示方式": "Display",
+  "必排／備註": "Fixed / Notes",
+  "開課志願": "Preferences",
+  "同步": "Sync"
 }

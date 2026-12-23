@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { daysName, hl2, hs, LEVELS, levelName, sharedDays, WISH_NAMES } from '@sched/shared'
-import { useData } from '../../state/data'
+import { daysName, hl2, hs, LEVELS, levelName, sharedDays, WISH_NAMES, type Teacher } from '@sched/shared'
+import { useData, type Data } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { closeModal, openModal } from '../../ui/store'
 import { Tabs } from '../../ui/Tabs'
+import { PER, useListView } from '../../ui/ViewSwitch'
 import { openHistModal } from '../builder/BuilderModals'
 import { Options, usePager } from '../common'
 import { FilterPanel } from '../courses/CoursesPage'
@@ -145,7 +146,8 @@ function TeacherList({ tabs }: { tabs: React.ReactNode }) {
       ),
     [d, f, q],
   )
-  const p = usePager(list, 9, JSON.stringify(f) + q)
+  const { view, switcher } = useListView('teachers')
+  const p = usePager(list, PER[view], JSON.stringify(f) + q, switcher)
   const tc = d.conflicts.filter((x) => x.kind === '教師重複')
 
   return (
@@ -244,120 +246,216 @@ function TeacherList({ tabs }: { tabs: React.ReactNode }) {
             />
           </div>
         </div>
-        <div className="grid3 tgrid">
-          {p.items.map((x) => {
-            const h = d.tHours(x.id)
-            const st = d.tState(x)
-            const lvs = [...new Set(x.hist.map((q) => q[2]).filter((v) => v && v !== '—'))].sort()
-            return (
-              <div key={x.id} className="card tchr" style={x.active ? undefined : { opacity: 0.55 }}>
-                <div className="hd">
-                  <Icon n="avatar" c="#2f3e46" />
-                  <div>
-                    <b>{x.name}</b>
-                    <span>
-                      {x.title.replace('排課老師／', '')}・{x.type}
-                    </span>
-                  </div>
-                  {!x.active && <span className="pill p-draft right">已停用</span>}
-                </div>
-                <p>
-                  <b>時數監控 :</b>
-                </p>
-                <div className="bar">
-                  <i style={{ width: Math.min(100, (h / x.base) * 100) + '%', background: st.color }} />
-                </div>
-                <div className="hrs">
-                  <span>
-                    已授課時數 ({h}/{x.base})
-                  </span>
-                  <span style={{ color: h > x.base ? '#b83a2e' : 'inherit' }}>
-                    {h > x.base ? `超過基本時數 ${h - x.base} 小時` : `尚可排 ${x.base - h} 小時`}
-                  </span>
-                </div>
-                <p>
-                  <b>狀態標籤 :</b>{' '}
-                  <span className="chip" style={{ background: st.bg }}>
-                    {st.label}
-                  </span>
-                </p>
-                <p>
-                  <b>意願統計 :</b>
-                </p>
-                {x.wishes ? (
-                  x.wishes.map((w, i) => (
-                    <p key={i}>
-                      {WISH_NAMES[i]} : [{w}]
-                    </p>
-                  ))
-                ) : (
-                  <p>
-                    <span className="chip dash">無回應</span> <span className="muted">尚未填寫開課志願</span>
-                  </p>
-                )}
-                {x.others.length > 0 && (
-                  <p>
-                    其他 :{' '}
-                    {x.others.map((o) => (
-                      <span key={o} className="chip dash">
-                        {o}
-                      </span>
-                    ))}
-                  </p>
-                )}
-                <p>
-                  可授課級數 :{' '}
-                  {x.lv.length ? (
-                    x.lv.map((v) => (
-                      <span key={v} className="chip">
-                        {v}級
-                      </span>
-                    ))
-                  ) : (
-                    <span className="muted">尚未勾選</span>
-                  )}
-                </p>
-                <p className="th">
-                  歷年授課級數 :{' '}
-                  {lvs.length ? (
-                    lvs.map((v) => (
-                      <span key={v} className="chip gy">
-                        {v}級
-                      </span>
-                    ))
-                  ) : (
-                    <span className="muted">尚無紀錄</span>
-                  )}{' '}
-                  <a
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault()
-                      openHistModal(x.id, x.name)
-                    }}
-                  >
-                    紀錄
-                  </a>
-                </p>
-                <div className="row tbtns">
-                  <button className="btn sm olo" onClick={() => openTeacherEdit(x.id, x.name)}>
-                    <Icon n="pencil" /> 編輯教師資料
-                  </button>
-                  <button
-                    className="btn sm olb"
-                    onClick={() =>
-                      openModal({ title: `查看衝突時段 - ${x.name} 老師`, raw: true, body: <ConflictBody id={x.id} /> })
-                    }
-                  >
-                    <Icon n="eye" /> 查看衝突時段
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-          {!p.items.length && <p className="muted">沒有符合條件的教師</p>}
-        </div>
+        {!p.items.length ? (
+          <p className="muted">沒有符合條件的教師</p>
+        ) : view === 'list' ? (
+          <TeacherTable list={p.items} d={d} />
+        ) : (
+          <div className="grid3 tgrid">
+            {p.items.map((x) => (
+              <TeacherCard key={x.id} x={x} d={d} />
+            ))}
+          </div>
+        )}
         {p.bar}
       </div>
     </>
+  )
+}
+
+const openConflict = (x: Teacher) =>
+  openModal({ title: `查看衝突時段 - ${x.name} 老師`, raw: true, body: <ConflictBody id={x.id} /> })
+/** 「排課老師／講師」只留職稱 */
+const titleOf = (x: Teacher) => x.title.replace('排課老師／', '')
+
+/** 清單：只放常用來比較的資料，其他在編輯裡看 */
+function TeacherTable({ list, d }: { list: Teacher[]; d: Data }) {
+  return (
+    <div className="scroll">
+      <table className="tbl z ltbl" id="tTable">
+        <thead>
+          <tr>
+            <th>姓名與職稱</th>
+            <th>專兼任</th>
+            <th>已授課／基本時數</th>
+            <th>狀態</th>
+            <th>開課志願</th>
+            <th>可授課級數</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((x) => {
+            const h = d.tHours(x.id)
+            const st = d.tState(x)
+            const wishes = [...(x.wishes ?? []), ...x.others]
+            const more = wishes.slice(3)
+            return (
+              <tr key={x.id} className={x.active ? undefined : 'off'}>
+                <td>
+                  <b>{x.name}</b>
+                  <span className="nm2">{titleOf(x)}</span>
+                </td>
+                <td>{x.type}</td>
+                <td>
+                  <div className="hrbar">
+                    <div className="bar">
+                      <i style={{ width: Math.min(100, (h / x.base) * 100) + '%', background: st.color }} />
+                    </div>
+                    <span className={h > x.base ? 'red' : undefined}>
+                      {h}/{x.base}
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  {x.active ? (
+                    <span className="chip" style={{ background: st.bg }}>
+                      {st.label}
+                    </span>
+                  ) : (
+                    <span className="pill p-draft">已停用</span>
+                  )}
+                </td>
+                <td>
+                  {wishes.length ? (
+                    <ol className="wl">
+                      {wishes.slice(0, 3).map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                      {more.length > 0 && (
+                        <li className="more" title={more.join('、')}>
+                          ＋{more.length}
+                        </li>
+                      )}
+                    </ol>
+                  ) : (
+                    <span className="chip dash">無回應</span>
+                  )}
+                </td>
+                <td>{x.lv.length ? x.lv.join('、') : <span className="muted">尚未勾選</span>}</td>
+                <td>
+                  <div className="ops">
+                    <button className="btn xs olo" onClick={() => openTeacherEdit(x.id, x.name)}>
+                      <Icon n="pencil" /> 編輯
+                    </button>
+                    <button className="btn xs olb" onClick={() => openConflict(x)}>
+                      <Icon n="eye" /> 衝突
+                    </button>
+                    <button className="btn xs olb" onClick={() => openHistModal(x.id, x.name)}>
+                      <Icon n="list" /> 紀錄
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function TeacherCard({ x, d }: { x: Teacher; d: Data }) {
+  const h = d.tHours(x.id)
+  const st = d.tState(x)
+  const lvs = [...new Set(x.hist.map((q) => q[2]).filter((v) => v && v !== '—'))].sort()
+  return (
+    <div className="card tchr" style={x.active ? undefined : { opacity: 0.55 }}>
+      <div className="hd">
+        <Icon n="avatar" c="#2f3e46" />
+        <div>
+          <b>{x.name}</b>
+          <span>
+            {titleOf(x)}・{x.type}
+          </span>
+        </div>
+        {!x.active && <span className="pill p-draft right">已停用</span>}
+      </div>
+      <p>
+        <b>時數監控 :</b>
+      </p>
+      <div className="bar">
+        <i style={{ width: Math.min(100, (h / x.base) * 100) + '%', background: st.color }} />
+      </div>
+      <div className="hrs">
+        <span>
+          已授課時數 ({h}/{x.base})
+        </span>
+        <span style={{ color: h > x.base ? '#b83a2e' : 'inherit' }}>
+          {h > x.base ? `超過基本時數 ${h - x.base} 小時` : `尚可排 ${x.base - h} 小時`}
+        </span>
+      </div>
+      <p>
+        <b>狀態標籤 :</b>{' '}
+        <span className="chip" style={{ background: st.bg }}>
+          {st.label}
+        </span>
+      </p>
+      <p>
+        <b>意願統計 :</b>
+      </p>
+      {x.wishes ? (
+        x.wishes.map((w, i) => (
+          <p key={i}>
+            {WISH_NAMES[i]} : [{w}]
+          </p>
+        ))
+      ) : (
+        <p>
+          <span className="chip dash">無回應</span> <span className="muted">尚未填寫開課志願</span>
+        </p>
+      )}
+      {x.others.length > 0 && (
+        <p>
+          其他 :{' '}
+          {x.others.map((o) => (
+            <span key={o} className="chip dash">
+              {o}
+            </span>
+          ))}
+        </p>
+      )}
+      <p>
+        可授課級數 :{' '}
+        {x.lv.length ? (
+          x.lv.map((v) => (
+            <span key={v} className="chip">
+              {v}級
+            </span>
+          ))
+        ) : (
+          <span className="muted">尚未勾選</span>
+        )}
+      </p>
+      <p className="th">
+        歷年授課級數 :{' '}
+        {lvs.length ? (
+          lvs.map((v) => (
+            <span key={v} className="chip gy">
+              {v}級
+            </span>
+          ))
+        ) : (
+          <span className="muted">尚無紀錄</span>
+        )}{' '}
+        <a
+          href="#"
+          onClick={(e) => {
+            e.preventDefault()
+            openHistModal(x.id, x.name)
+          }}
+        >
+          紀錄
+        </a>
+      </p>
+      <div className="row tbtns">
+        <button className="btn sm olo" onClick={() => openTeacherEdit(x.id, x.name)}>
+          <Icon n="pencil" /> 編輯教師資料
+        </button>
+        <button className="btn sm olb" onClick={() => openConflict(x)}>
+          <Icon n="eye" /> 查看衝突時段
+        </button>
+      </div>
+    </div>
   )
 }

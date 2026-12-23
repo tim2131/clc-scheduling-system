@@ -114,12 +114,13 @@ export function sortStudents(list: Student[], s: Pick<Settings, 'sort' | 'sortCu
   return a
 }
 
-/** 分頁（與原型同樣的頁碼列） */
-export function usePager<T>(list: T[], per: number, resetKey?: unknown) {
-  const [p, setP] = useState(1)
-  useEffect(() => setP(1), [resetKey])
+/** 分頁（與原型同樣的頁碼列）；right 放在頁碼右邊。每頁筆數改變時，停在原本第一筆所在的那一頁 */
+export function usePager<T>(list: T[], per: number, resetKey?: unknown, right?: ReactNode) {
+  const [first, setFirst] = useState(0)
+  useEffect(() => setFirst(0), [resetKey])
   const n = Math.max(1, Math.ceil(list.length / per))
-  const cur = Math.min(p, n)
+  const cur = Math.min(Math.floor(first / per) + 1, n)
+  const setP = (page: number) => setFirst((page - 1) * per)
   const items = list.slice((cur - 1) * per, cur * per)
   const start = Math.max(1, Math.min(cur - 2, n - 4))
   const pages = Array.from({ length: Math.min(n, 5) }, (_, i) => start + i)
@@ -128,24 +129,27 @@ export function usePager<T>(list: T[], per: number, resetKey?: unknown) {
       <span>
         顯示資料 {cur} of {n}，共{list.length}筆
       </span>
-      <div className="pg" role="navigation" aria-label="分頁">
-        <button type="button" className="pgb" disabled={cur <= 1} onClick={() => setP(cur - 1)}>
-          前一頁
-        </button>
-        {pages.map((i) => (
-          <button
-            type="button"
-            key={i}
-            className={'pgb' + (i === cur ? ' on' : '')}
-            aria-current={i === cur ? 'page' : undefined}
-            onClick={() => setP(i)}
-          >
-            {i}
+      <div className="pgr">
+        <div className="pg" role="navigation" aria-label="分頁">
+          <button type="button" className="pgb" disabled={cur <= 1} onClick={() => setP(cur - 1)}>
+            前一頁
           </button>
-        ))}
-        <button type="button" className="pgb" disabled={cur >= n} onClick={() => setP(cur + 1)}>
-          下一頁
-        </button>
+          {pages.map((i) => (
+            <button
+              type="button"
+              key={i}
+              className={'pgb' + (i === cur ? ' on' : '')}
+              aria-current={i === cur ? 'page' : undefined}
+              onClick={() => setP(i)}
+            >
+              {i}
+            </button>
+          ))}
+          <button type="button" className="pgb" disabled={cur >= n} onClick={() => setP(cur + 1)}>
+            下一頁
+          </button>
+        </div>
+        {right}
       </div>
     </div>
   )

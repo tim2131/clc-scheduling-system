@@ -7,6 +7,7 @@ import { run, useData, usePatch, withTerm } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { toast } from '../../ui/store'
 import { Tabs } from '../../ui/Tabs'
+import { PER, useListView } from '../../ui/ViewSwitch'
 import { openNotesModal } from '../builder/BuilderModals'
 import { hasLevel, LvChip, Options, SearchBox, sortStudents, TypeChip, usePager } from '../common'
 import { FilterPanel } from '../courses/CoursesPage'
@@ -86,9 +87,23 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
     [d, f, q], // eslint-disable-line react-hooks/exhaustive-deps
   )
   const inactive = d.students.filter((s) => !s.active)
-  const p = usePager(list, 9, JSON.stringify(f) + q)
+  const { view, switcher } = useListView('students')
+  const p = usePager(list, PER[view], JSON.stringify(f) + q, switcher)
   const ids = p.items.map((s) => s.id)
   const allOn = ids.length > 0 && ids.every((id) => sel.has(id))
+  const pick = (id: string, on: boolean) => {
+    const n = new Set(sel)
+    if (on) n.add(id)
+    else n.delete(id)
+    setSel(n)
+  }
+  const sync = async (s: Student) => {
+    if (!hasLevel(s.level)) return toast(`${s.zh} 還沒判定級數，判定後才能同步`)
+    const r = await post('/students/sync', { ids: [s.id] })
+    if (!r) return
+    patch.students(r.students)
+    toast(`已同步 ${s.zh} 的判定結果`)
+  }
 
   const classes = [...new Set(d.list.filter((c) => c.type !== '選修').map((c) => c.code))].sort()
   return (
@@ -229,8 +244,16 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
                 setSel(n)
               }}
             />{' '}
-            全選
+            本頁全選
           </label>
+          <span className="selbar">
+            <span className={sel.size ? undefined : 'muted'}>已勾選 {sel.size} 位</span>
+            {sel.size > 0 && (
+              <button type="button" className="btn xs ol" id="sNone" onClick={() => setSel(new Set())}>
+                取消勾選
+              </button>
+            )}
+          </span>
           <div className="legend right">
             {TYPES.map((k) => (
               <span key={k}>
@@ -241,89 +264,17 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
             <span className="muted">（依「{STUDENT_SORTS[d.settings.sort]}」排序）</span>
           </div>
         </div>
-        <div className="grid3 stugrid">
-          {p.items.map((s) => (
-            <div key={s.id} className={'card stu ' + STUDENT_TYPES[s.type].cls + (s.forced ? ' forced' : '')}>
-              <div className="row stuh">
-                <input
-                  type="checkbox"
-                  checked={sel.has(s.id)}
-                  aria-label={'選取 ' + s.zh}
-                  onChange={(e) => {
-                    const n = new Set(sel)
-                    if (e.target.checked) n.add(s.id)
-                    else n.delete(s.id)
-                    setSel(n)
-                  }}
-                />
-                <TypeChip s={s} />
-              </div>
-              <div className="kv">
-                <span>學生姓名 :</span>
-                <div>
-                  {s.zh} / {s.en}
-                </div>
-                <span>學號 :</span>
-                <div>{s.id}</div>
-                <span>國籍 :</span>
-                <div>{s.nat}</div>
-                <span>系統建議級數 :</span>
-                <div>
-                  <LvChip l={s.sug} />
-                </div>
-                <span>分班小組判定級數 :</span>
-                <div>
-                  <LvChip l={s.level} />
-                </div>
-                <span>判定狀態 :</span>
-                <div>
-                  <span
-                    className={'pill ' + (s.judge === '判定完成' ? 'p-ok' : s.judge === '已同步' ? 'p-blue' : 'p-amb')}
-                  >
-                    {s.judge}
-                  </span>
-                </div>
-              </div>
-              {(s.forced || s.notes.length > 0) && (
-                <div className="flags row">
-                  {s.forced && (
-                    <span className="chip red">
-                      <Icon n="flag" /> 必排：{s.forced.slot.split('（')[0]}
-                    </span>
-                  )}
-                  {s.notes.length > 0 && (
-                    <button
-                      className="chip amb"
-                      style={{ cursor: 'pointer' }}
-                      onClick={() => openNotesModal(s.id, s.zh)}
-                    >
-                      <Icon n="notes" /> 備註 {s.notes.length} 筆
-                    </button>
-                  )}
-                </div>
-              )}
-              <div className="row stub">
-                <button className="btn sm olo" onClick={() => openStudentEdit(s.id)}>
-                  <Icon n="pencil" /> 編輯級數
-                </button>
-                <button
-                  className="btn sm olb"
-                  disabled={s.judge === '已同步'}
-                  onClick={async () => {
-                    if (!hasLevel(s.level)) return toast(`${s.zh} 還沒判定級數，判定後才能同步`)
-                    const r = await post('/students/sync', { ids: [s.id] })
-                    if (!r) return
-                    patch.students(r.students)
-                    toast(`已同步 ${s.zh} 的判定結果`)
-                  }}
-                >
-                  <Icon n="syncFile" /> {s.judge === '已同步' ? '已同步' : '同步至系統'}
-                </button>
-              </div>
-            </div>
-          ))}
-          {!p.items.length && <p className="muted">沒有符合條件的學生</p>}
-        </div>
+        {!p.items.length ? (
+          <p className="muted">沒有符合條件的學生</p>
+        ) : view === 'list' ? (
+          <StudentTable list={p.items} clsOf={clsOf} sel={sel} onSel={pick} onSync={sync} />
+        ) : (
+          <div className="grid3 stugrid">
+            {p.items.map((s) => (
+              <StudentCard key={s.id} s={s} on={sel.has(s.id)} onSel={pick} onSync={sync} />
+            ))}
+          </div>
+        )}
         {p.bar}
         {inactive.length > 0 && (
           <details style={{ marginTop: 18 }}>
@@ -341,5 +292,162 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
         )}
       </div>
     </>
+  )
+}
+
+type RowProps = { onSel: (id: string, on: boolean) => void; onSync: (s: Student) => void }
+const judgeCls = (s: Student) => (s.judge === '判定完成' ? 'p-ok' : s.judge === '已同步' ? 'p-blue' : 'p-amb')
+
+/** 必排時段、備註筆數 */
+function Flags({ s }: { s: Student }) {
+  return (
+    <>
+      {s.forced && (
+        <span className="chip red">
+          <Icon n="flag" /> 必排：{s.forced.slot.split('（')[0]}
+        </span>
+      )}
+      {s.notes.length > 0 && (
+        <button className="chip amb" style={{ cursor: 'pointer' }} onClick={() => openNotesModal(s.id, s.zh)}>
+          <Icon n="notes" /> 備註 {s.notes.length} 筆
+        </button>
+      )}
+    </>
+  )
+}
+
+/** 清單：只放常用來比較的資料，測驗成績、學習歷程在「編輯級數」裡看 */
+function StudentTable({
+  list,
+  clsOf,
+  sel,
+  onSel,
+  onSync,
+}: RowProps & { list: Student[]; clsOf: (s: Student) => string[]; sel: Set<string> }) {
+  return (
+    <div className="scroll">
+      <table className="tbl z ltbl" id="sTable">
+        <thead>
+          <tr>
+            <th>
+              <span className="vh">勾選</span>
+            </th>
+            <th>姓名</th>
+            <th>學號</th>
+            <th>國籍</th>
+            <th>類型</th>
+            <th>班別</th>
+            <th>系統建議</th>
+            <th>分班小組判定</th>
+            <th>判定狀態</th>
+            <th>必排／備註</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((s) => (
+            <tr key={s.id} className={sel.has(s.id) ? 'on' : undefined}>
+              <td>
+                <input
+                  type="checkbox"
+                  checked={sel.has(s.id)}
+                  aria-label={'選取 ' + s.zh}
+                  onChange={(e) => onSel(s.id, e.target.checked)}
+                />
+              </td>
+              <td>
+                <b>{s.zh}</b>
+                <span className="nm2">{s.en}</span>
+              </td>
+              <td className="mono">{s.id}</td>
+              <td>{s.nat}</td>
+              <td>
+                <TypeChip s={s} />
+              </td>
+              <td>{clsOf(s).join('、') || <span className="muted">未編班</span>}</td>
+              <td>
+                <LvChip l={s.sug} />
+              </td>
+              <td>
+                <LvChip l={s.level} />
+              </td>
+              <td>
+                <span className={'pill ' + judgeCls(s)}>{s.judge}</span>
+              </td>
+              <td>
+                {s.forced || s.notes.length ? (
+                  <div className="flags">
+                    <Flags s={s} />
+                  </div>
+                ) : (
+                  <span className="muted">—</span>
+                )}
+              </td>
+              <td>
+                <div className="ops">
+                  <button className="btn xs olo" onClick={() => openStudentEdit(s.id)}>
+                    <Icon n="pencil" /> 編輯級數
+                  </button>
+                  <button className="btn xs olb" disabled={s.judge === '已同步'} onClick={() => onSync(s)}>
+                    <Icon n="syncFile" /> {s.judge === '已同步' ? '已同步' : '同步'}
+                  </button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function StudentCard({ s, on, onSel, onSync }: RowProps & { s: Student; on: boolean }) {
+  return (
+    <div className={'card stu ' + STUDENT_TYPES[s.type].cls + (s.forced ? ' forced' : '')}>
+      <div className="row stuh">
+        <input
+          type="checkbox"
+          checked={on}
+          aria-label={'選取 ' + s.zh}
+          onChange={(e) => onSel(s.id, e.target.checked)}
+        />
+        <TypeChip s={s} />
+      </div>
+      <div className="kv">
+        <span>學生姓名 :</span>
+        <div>
+          {s.zh} / {s.en}
+        </div>
+        <span>學號 :</span>
+        <div>{s.id}</div>
+        <span>國籍 :</span>
+        <div>{s.nat}</div>
+        <span>系統建議級數 :</span>
+        <div>
+          <LvChip l={s.sug} />
+        </div>
+        <span>分班小組判定級數 :</span>
+        <div>
+          <LvChip l={s.level} />
+        </div>
+        <span>判定狀態 :</span>
+        <div>
+          <span className={'pill ' + judgeCls(s)}>{s.judge}</span>
+        </div>
+      </div>
+      {(s.forced || s.notes.length > 0) && (
+        <div className="flags row">
+          <Flags s={s} />
+        </div>
+      )}
+      <div className="row stub">
+        <button className="btn sm olo" onClick={() => openStudentEdit(s.id)}>
+          <Icon n="pencil" /> 編輯級數
+        </button>
+        <button className="btn sm olb" disabled={s.judge === '已同步'} onClick={() => onSync(s)}>
+          <Icon n="syncFile" /> {s.judge === '已同步' ? '已同步' : '同步至系統'}
+        </button>
+      </div>
+    </div>
   )
 }

@@ -313,3 +313,136 @@ html.dz .login-tabs button {
     letter-spacing: 0;
   }
 }
+
+/* 名單的「清單／卡片」切換：放在頁碼右邊 */
+.pgr {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.vsw {
+  display: inline-flex;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+.vsw button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  padding: 7px 14px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--slate);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vsw button + button {
+  border-left: 1px solid var(--line2);
+}
+.vsw button:hover {
+  background: #eef2f4;
+}
+.vsw button.on {
+  background: var(--teal);
+  color: #fff;
+}
+.vsw .i {
+  width: 1em;
+  height: 1em;
+}
+.selbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  font-size: 15px;
+}
+html.dz .selbar {
+  font-size: 16px;
+}
+/* 清單：一列一位，欄位緊湊、每格垂直置中 */
+.ltbl td {
+  vertical-align: middle;
+}
+.ltbl .nm2 {
+  display: block;
+  color: var(--mut);
+  font-size: 0.92em;
+  line-height: 1.35;
+}
+.ltbl tr.off {
+  opacity: 0.55;
+}
+.ltbl tbody tr.on > td {
+  background: #e3efee;
+}
+.ltbl .ops,
+.ltbl .flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ltbl .ops {
+  flex-wrap: nowrap;
+}
+.ltbl .hrbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 130px;
+}
+.ltbl .hrbar .bar {
+  flex: 1;
+  margin: 0;
+}
+.ltbl .hrbar .red {
+  color: var(--red);
+  font-weight: 700;
+}
+.ltbl .wl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: w;
+}
+.ltbl .wl li:not(.more)::before {
+  counter-increment: w;
+  content: counter(w) '. ';
+  color: var(--mut);
+}
+.ltbl .wl .more {
+  color: var(--teal);
+  font-weight: 700;
+}
+/* 1100–1339：欄位多，縮小左右間距，欄名和按鈕可以換行，不用左右滑 */
+@media (min-width: 1100px) and (max-width: 1339px) {
+  .ltbl td,
+  .ltbl th {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+  .ltbl th {
+    white-space: normal !important;
+  }
+  .ltbl .ops {
+    flex-wrap: wrap;
+  }
+  .ltbl .hrbar {
+    min-width: 100px;
+    gap: 7px;
+  }
+  .ltbl .btn.xs .i {
+    display: none;
+  }
+}
+.ltbl .btn.xs {
+  min-width: 0;
+}
