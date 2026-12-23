@@ -300,3 +300,16 @@ html:lang(en) .gev .g3 span {
     display: none;
   }
 }
+/* 登入身分四個頁籤排在同一行 */
+.login-tabs button,
+html.dz .login-tabs button {
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+@media (min-width: 761px) {
+  html:lang(en) .login-tabs button {
+    font-size: 17px;
+    letter-spacing: 0;
+  }
+}
