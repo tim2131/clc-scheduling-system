@@ -49,6 +49,40 @@ export async function insertCourse(db: Db, sbx: string, c: NewCourse) {
   return id
 }
 
+/** 一次建立很多門（匯入開課總表）：編號先算好，三張表各寫入一次 */
+export async function insertCourses(db: Db, sbx: string, list: NewCourse[]) {
+  if (!list.length) return
+  const first = parseInt((await nextId(db, 'courses', sbx, 'C', 3)).slice(1), 10)
+  const rows = list.map((c, i) => ({ ...c, id: 'C' + String(first + i).padStart(3, '0') }))
+  await exec(
+    db,
+    `INSERT INTO courses (sandbox_id, id, term, type, name, level, start_hour, duration, teacher_id, room_id, cap,
+       repeat_rule, repeat_until, repeat_count, status) VALUES ?`,
+    [
+      rows.map((c) => [
+        sbx,
+        c.id,
+        c.term,
+        c.type,
+        c.name,
+        c.type === '選修' ? '—' : c.level,
+        c.start,
+        c.dur,
+        c.teacher,
+        c.room,
+        c.cap,
+        c.repeat.rule,
+        c.repeat.until,
+        c.repeat.count,
+        c.status,
+      ]),
+    ],
+  )
+  await exec(db, 'INSERT INTO course_days (sandbox_id, course_id, day) VALUES ?', [
+    rows.flatMap((c) => c.days.map((d) => [sbx, c.id, d])),
+  ])
+}
+
 const COLS: Record<string, string> = {
   type: 'type',
   name: 'name',

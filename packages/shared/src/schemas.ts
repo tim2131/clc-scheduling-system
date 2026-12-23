@@ -1,7 +1,6 @@
 // 輸入驗證：前端表單與後端 API 共用同一份規則
 import { z } from 'zod'
 import {
-  ELECTIVES,
   EQUIPMENT,
   LEVELS,
   MAX_OTHER_WISHES,
@@ -12,7 +11,7 @@ import {
   SLOT_KEYS,
   STAFF_ROLES,
   STUDENT_SORTS,
-  SUBJECTS,
+  SUBJECT_KIND_KEYS,
 } from './constants'
 import { wishError } from './rules'
 
@@ -122,9 +121,9 @@ export const transferSchema = z
   .object({ student: id(12), from: id(8), to: id(8), at: z.number().int().min(0).max(60).optional() })
   .refine((v) => v.from !== v.to, { message: '請選擇不同的班級', path: ['to'] })
 
-/** 第一到第五志願只能從課程清單選，而且不能重複；其他志願可以自己填 */
+/** 第一到第五志願不能重複，而且只能從課程名稱清單選（清單在資料庫，由 API 檢查）；其他志願可以自己填 */
 const wishList = z
-  .array(z.enum([...SUBJECTS, ...ELECTIVES]))
+  .array(name(32))
   .max(MAX_WISHES)
   .refine((l) => new Set(l).size === l.length, '志願不能重複')
 const otherList = z.array(text(20).min(1)).max(MAX_OTHER_WISHES, `其他志願最多 ${MAX_OTHER_WISHES} 筆`)
@@ -171,6 +170,10 @@ export const wishSchema = z.object({ wishes: wishList, others: otherList, lv: le
 })
 export const wishCollectSchema = z.object({ end: ymd, open: z.boolean() })
 
+const slotPrefs = z
+  .array(z.enum(SLOT_KEYS))
+  .max(SLOT_KEYS.length)
+  .refine((l) => new Set(l).size === l.length, '時段志願不能重複')
 const noteSchema = z.tuple([text(8).min(1), text(200).min(1)])
 export const studentSchema = z.object({
   zh: name(16),
@@ -184,6 +187,8 @@ export const studentSchema = z.object({
   notes: z.array(noteSchema).max(20),
   active: z.boolean(),
   renew: z.enum(['確定續讀', '未回覆', '不續讀', '—']),
+  /** 下一季的時段志願序 */
+  prefs: slotPrefs,
 })
 export const studentCreateSchema = studentSchema
   .pick({ zh: true, en: true, nat: true, special: true, code: true })
@@ -228,6 +233,13 @@ export const roomSchema = z.object({
 })
 export const roomPatchSchema = roomSchema.omit({ id: true }).partial()
 
+/* ---------- 課程名稱 ---------- */
+const subjectName = z.string().trim().min(1, '請輸入課程名稱').max(20, '課程名稱最多 20 個字')
+export const subjectSchema = z.object({ name: subjectName, en: text(40), kind: z.enum(SUBJECT_KIND_KEYS) })
+export const subjectPatchSchema = z.object({ name: subjectName, en: text(40), active: z.boolean() }).partial()
+/** 調整順序：同一類的編號，由上到下 */
+export const subjectOrderSchema = z.object({ ids: z.array(id(8)).min(1).max(200) })
+
 /* ---------- Excel 批次匯入 ---------- */
 // 電子郵件、電話、護照／居留證號碼在前端就略過；這裡也沒有這些欄位，送來會被捨棄
 const importRows = <T extends z.ZodType>(row: T) => z.object({ rows: z.array(row).min(1, '沒有可匯入的資料').max(500) })
@@ -256,6 +268,27 @@ export const importSchemas = {
       listen: z.number().int().min(0).max(1200),
       read: z.number().int().min(0).max(1200),
       total: z.number().int().min(0).max(1200),
+    }),
+  ),
+  // 續讀調查結果：用學號對到這一季的學生，更新續讀意願和下一季的時段志願序
+  renew: importRows(z.object({ id: id(12), renew: z.enum(['確定續讀', '未回覆', '不續讀']), prefs: slotPrefs })),
+  // 開課總表：每一列都有課程名稱；plan 有值的列同時建立課程（草稿），沒有就只加進課程名稱清單
+  courses: importRows(
+    z.object({
+      name: subjectName,
+      type: z.enum(['小班', '選修']),
+      plan: z
+        .object({
+          level: courseLevel,
+          days,
+          start: courseFields.start,
+          dur: courseFields.dur,
+          teacher: id(8).nullable(),
+          room: courseFields.room,
+          cap: courseFields.cap,
+        })
+        .refine(endsInDay, END_MSG)
+        .nullable(),
     }),
   ),
 }
@@ -334,6 +367,8 @@ export type StudentPatch = z.infer<typeof studentPatchSchema>
 export type JudgeInput = z.input<typeof judgeSchema>
 export type JudgeUndoRow = z.infer<typeof judgeUndoSchema>['rows'][number]
 export type IgnoreItem = z.infer<typeof ignoreSchema>['items'][number]
+export type SubjectInput = z.infer<typeof subjectSchema>
+export type SubjectPatch = z.infer<typeof subjectPatchSchema>
 export type RoomInput = z.infer<typeof roomSchema>
 export type RoomPatch = z.infer<typeof roomPatchSchema>
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>

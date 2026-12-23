@@ -20,9 +20,12 @@ import {
   type Settings,
   type Student,
   type StudentRequest,
+  type Subject,
+  type SubjectKind,
   type Teacher,
   type Term,
 } from '@sched/shared'
+import { setNames } from '../i18n'
 import { ymd } from '../lib/date'
 import { toast } from '../ui/store'
 import { bootstrapQuery } from './queries'
@@ -45,6 +48,7 @@ export function useData() {
 }
 
 function derive(d: Bootstrap) {
+  setNames(d.subjects)
   const tMap = new Map(d.teachers.map((t) => [t.id, t]))
   const rMap = new Map(d.rooms.map((r) => [r.id, r]))
   const sMap = new Map(d.students.map((s) => [s.id, s]))
@@ -84,6 +88,11 @@ function derive(d: Bootstrap) {
     list,
     others,
     termById: (id: string) => termById.get(id),
+    /** 可以選的課程名稱；keep＝目前用的名稱，停用了也要留在選單裡 */
+    subjectNames: (kind: SubjectKind, keep?: string) => {
+      const l = d.subjects.filter((s) => s.kind === kind && s.active).map((s) => s.name)
+      return keep && !l.includes(keep) ? [...l, keep] : l
+    },
     tById: (id: string) => tMap.get(id),
     rById: (id: string) => rMap.get(id),
     sById: (id: string) => sMap.get(id),
@@ -142,6 +151,7 @@ export function usePatch() {
     student: (s: Student) => here((d) => ({ students: d.students.map((x) => (x.id === s.id ? s : x)) })),
     rooms: (rooms: Room[]) => all(() => ({ rooms })),
     room: (r: Room) => all((d) => ({ rooms: d.rooms.map((x) => (x.id === r.id ? r : x)) })),
+    subjects: (subjects: Subject[]) => all(() => ({ subjects })),
     settings: (settings: Settings) => all(() => ({ settings })),
     terms: (terms: Term[]) => all(() => ({ terms })),
     ignored: (ignored: IgnoredIssue[]) => all(() => ({ ignored })),

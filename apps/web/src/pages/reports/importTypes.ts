@@ -1,5 +1,19 @@
-// 四種匯入資料的欄位、範例與檢查規則。電子郵件、電話、護照／居留證等個資欄位一律略過，不讀取也不上傳
-import { LEVELS, SPECIAL_STATUSES, slotCodesOf, type ImportKind, type ImportRow } from '@sched/shared'
+// 六種匯入資料的欄位、範例與檢查規則。電子郵件、電話、護照／居留證等個資欄位一律略過，不讀取也不上傳
+import {
+  CLASS_MAX,
+  conflicts,
+  DEFAULT_REPEAT,
+  LEVELS,
+  NO_LEVEL,
+  slotCodesOf,
+  slotStart,
+  SPECIAL_STATUSES,
+  subjectKind,
+  TOUR_MAX,
+  type Course,
+  type ImportKind,
+  type ImportRow,
+} from '@sched/shared'
 import type { Cell } from '../../lib/export'
 import type { Data } from '../../state/data'
 
@@ -15,6 +29,8 @@ type Row = Record<string, string>
 export interface ImportType<K extends ImportKind = ImportKind> {
   kind: K
   label: string
+  /** 這個類型什麼時候用 */
+  hint?: string
   /** 匯入完可以去哪裡看 */
   page: string
   to: string
@@ -24,6 +40,8 @@ export interface ImportType<K extends ImportKind = ImportKind> {
   /** 回傳錯誤文字；沒問題回傳空字串 */
   check: (v: Row, d: Data) => string
   toRow: (v: Row, d: Data) => ImportRow<K>
+  /** 沒有錯誤的列匯入後會怎樣；warn 是提醒，不影響匯入 */
+  notes?: (rows: CheckedRow[], d: Data) => Map<number, { text: string; warn?: string }>
 }
 
 /** 個資欄位：系統不蒐集、不保存 */
@@ -41,6 +59,7 @@ const LEVEL_HINT = `級數格式不符（須為 ${LEVELS[0]}–${LEVELS[LEVELS.l
 const students: ImportType<'students'> = {
   kind: 'students',
   label: '學生基本資料',
+  hint: '新生用，可以分好幾批匯入。舊生請改用「續讀調查結果」。',
   page: '學生管理',
   to: '/students',
   fields: [
@@ -76,7 +95,7 @@ const students: ImportType<'students'> = {
   check: (v, d) =>
     [
       v.id && !/^S\d{7}$/.test(v.id) && '學號格式不符（S 加 7 碼數字）',
-      v.id && d.sById(v.id) && '學號已存在於系統',
+      v.id && d.sById(v.id) && '學號已存在，舊生請改用「續讀調查結果」匯入',
       v.level && !(LEVELS as readonly string[]).includes(v.level.toUpperCase()) && LEVEL_HINT,
       v.code && !slotCodesOf(d.program)[v.code] && '編號時段不正確',
       (v.zh!.length > 16 || v.en!.length > 32) && '姓名太長',
@@ -213,10 +232,276 @@ const scores: ImportType<'scores'> = {
   toRow: (v) => ({ id: v.id!, listen: Number(v.listen), read: Number(v.read), total: Number(v.total) }),
 }
 
-export const IMPORT_TYPES = { students, teachers, rooms, scores }
-/** 遊學團不分級，不匯入分級測驗成績 */
+/* ---------- 續讀調查 ---------- */
+/** 志願可以寫 2、時段2、10:00-12:00；一格寫好幾個（2、1、3）就依序拆開 */
+function slotsIn(s: string, d: Data): string[] | null {
+  if (!s) return []
+  const codes = slotCodesOf(d.program)
+  const out: string[] = []
+  for (const x of s.split(/[、,，>→/;；\s]+(?!\d{1,2}:\d)/).filter(Boolean)) {
+    const time = parseTime(x)
+    const k = time
+      ? Object.keys(codes).find((c) => slotStart(c, d.program) === time.start)
+      : /^(?:時段|slot)?\s*([1-4])$/i.exec(x)?.[1]
+    if (!k) return null
+    out.push(k)
+  }
+  return out
+}
+const prefsOf = (v: Row, d: Data) => {
+  const l = [v.p1, v.p2, v.p3, v.p4].map((x) => slotsIn(x ?? '', d))
+  return l.includes(null) ? null : (l.flat() as string[])
+}
+const RENEW = [
+  ['不續讀', /不續|不讀|不報|^(否|no|n|x)$/i],
+  ['未回覆', /未回|未定|考慮|^$|^[-—]$/i],
+  ['確定續讀', /續讀|續報|確定|^(是|yes|y|o|v)$/i],
+] as const
+const renewOf = (s: string) => RENEW.find(([, re]) => re.test(s.trim()))?.[0]
+
+const renew: ImportType<'renew'> = {
+  kind: 'renew',
+  label: '續讀調查結果',
+  hint: '舊生用。以學號對到本季學生，更新續讀意願和下一季的時段志願序，接著就能「自動分配下一季」。',
+  page: '自動分配下一季',
+  to: '/nextterm',
+  fields: [
+    { key: 'id', label: '學號', match: /student\s*id|學號|^id$/i, required: true },
+    { key: 'renew', label: '續讀意願', match: /續讀|意願|renew/i, required: true },
+    { key: 'p1', label: '第一志願時段', match: /第?一志願|志願\s*1|志願序|1st/i },
+    { key: 'p2', label: '第二志願時段', match: /第?二志願|志願\s*2|2nd/i },
+    { key: 'p3', label: '第三志願時段', match: /第?三志願|志願\s*3|3rd/i },
+    { key: 'p4', label: '第四志願時段', match: /第?四志願|志願\s*4|4th/i },
+  ],
+  template: {
+    header: ['學號', '續讀意願', '第一志願時段', '第二志願時段', '第三志願時段', '第四志願時段'],
+    rows: [
+      ['S1150201', '確定續讀', '2', '1', '', ''],
+      ['S1150202', '不續讀', '', '', '', ''],
+    ],
+  },
+  sample: (d) => {
+    const old = d.students.filter((s) => s.active && s.type === 'cont')
+    const say = ['確定續讀', '確定續讀', '確定續讀', '不續讀', '確定續讀', '確定續讀', '未回覆']
+    const want = [['2', '1'], ['1', '3', '2'], ['3'], [], ['2', '2'], [], []]
+    return {
+      name: '續讀調查結果（範例）.xlsx',
+      header: ['學號', '姓名', '續讀意願', '第一志願時段', '第二志願時段', '第三志願時段', '第四志願時段'],
+      rows: [
+        ...old.slice(0, say.length).map((s, i) => [s.id, s.zh, say[i]!, ...[0, 1, 2, 3].map((k) => want[i]![k] ?? '')]),
+        ['S1159999', '查無此人', '確定續讀', '1', '', '', ''],
+      ],
+    }
+  },
+  check: (v, d) => {
+    const p = prefsOf(v, d)
+    return [
+      v.id && !d.sById(v.id) && `${d.term}查無此學號，新生請用「學生基本資料」匯入`,
+      v.renew && !renewOf(v.renew) && '續讀意願須為「確定續讀」「不續讀」或「未回覆」',
+      !p && '時段志願須為 1–4，或上課時間（例如 10:00-12:00）',
+      p && new Set(p).size !== p.length && '時段志願重複',
+    ]
+      .filter(Boolean)
+      .join('、')
+  },
+  toRow: (v, d) => ({ id: v.id!, renew: renewOf(v.renew!)!, prefs: prefsOf(v, d) as '1'[] }),
+  notes: (rows, d) =>
+    new Map(
+      rows.map((r) => {
+        const say = renewOf(r.v.renew!)
+        const p = prefsOf(r.v, d) ?? []
+        const text =
+          say !== '確定續讀'
+            ? say!
+            : p.length
+              ? `依志願排：時段 ${p.join(' → ')}`
+              : `沒填志願，保留原時段 ${d.sById(r.v.id!)?.code ?? ''}`
+        return [r.line, { text }]
+      }),
+    ),
+}
+
+/* ---------- 開課總表 ---------- */
+const DAY_CHARS = '一二三四五六日'
+/** 週一至週五、一三五、1-5、一、三 → [1, 3]；看不懂回傳 null */
+function parseDays(s: string): number[] | null {
+  const t = s
+    .replace(/星期|禮拜|週|周|\s/g, '')
+    .replace(/天/g, '日')
+    .replace(/[一二三四五六日]/g, (c) => String(DAY_CHARS.indexOf(c) + 1))
+  const range = /^([1-7])[-–~～至到]([1-7])$/.exec(t)
+  if (range) {
+    const [a, b] = [Number(range[1]), Number(range[2])]
+    return a <= b ? Array.from({ length: b - a + 1 }, (_, i) => a + i) : null
+  }
+  const l = t.split(/[、,，/]|(?<=\d)(?=\d)/).filter(Boolean)
+  if (!l.length || !l.every((x) => /^[1-7]$/.test(x))) return null
+  return [...new Set(l.map(Number))].sort((a, b) => a - b)
+}
+/** 08:10-10:00、8-10 → 以整點計算（開始往前、結束往後取整） */
+function parseTime(s: string): { start: number; dur: number } | null {
+  const m = /^(\d{1,2})(?::?(\d{2}))?\s*[-–~～至到]\s*(\d{1,2})(?::?(\d{2}))?$/.exec(s.trim())
+  if (!m) return null
+  const start = Number(m[1])
+  return { start, dur: Number(m[3]) + (Number(m[4] ?? 0) > 0 ? 1 : 0) - start }
+}
+const courseType = (v: Row, d: Data) =>
+  !v.type
+    ? !d.subjectNames(subjectKind('小班', d.program)).includes(v.name!) && d.subjectNames('elective').includes(v.name!)
+      ? '選修'
+      : '小班'
+    : /選修|elective/i.test(v.type)
+      ? '選修'
+      : /小班|語言|團體|遊學|必修|class|group/i.test(v.type)
+        ? '小班'
+        : null
+/** 有填上課資料的列才會建立課程；只有名稱的列只加進清單 */
+const hasPlan = (v: Row) => !!(v.days || v.time || v.room || v.teacher)
+const teacherOf = (v: Row, d: Data) => d.teachers.find((t) => t.id === v.teacher || t.name === v.teacher)
+const roomOf = (v: Row, d: Data) => d.rooms.find((r) => r.id === v.room || r.name === v.room)
+const planOf = (v: Row, d: Data) => {
+  const type = courseType(v, d)!
+  const time = parseTime(v.time!)!
+  return {
+    level: (type === '選修' ? '—' : d.program === 'tour' ? NO_LEVEL : v.level!.toUpperCase()) as 'A',
+    days: parseDays(v.days!)!,
+    ...time,
+    teacher: teacherOf(v, d)?.id ?? null,
+    room: roomOf(v, d)!.id,
+    cap: v.cap ? Number(v.cap) : type === '選修' ? 15 : d.program === 'tour' ? TOUR_MAX : CLASS_MAX,
+  }
+}
+
+const courses: ImportType<'courses'> = {
+  kind: 'courses',
+  label: '開課總表',
+  hint: '清單沒有的課程名稱會自動新增。有填上課星期、時間、教室的列會建立課程，先存成草稿，排好學生再發布。',
+  page: '課程管理',
+  to: '/courses',
+  fields: [
+    { key: 'type', label: '課程類型', match: /類型|類別|type/i },
+    { key: 'name', label: '課程名稱', match: /課程|科目|course|subject|^name$/i, required: true },
+    { key: 'level', label: '級數', match: /level|級/i },
+    { key: 'days', label: '上課星期', match: /星期|上課日|^週|days?/i },
+    { key: 'time', label: '上課時間', match: /時間|節次|time/i },
+    { key: 'teacher', label: '授課教師', match: /教師|老師|teacher/i },
+    { key: 'room', label: '教室', match: /教室|room/i },
+    { key: 'cap', label: '人數上限', match: /人數|cap/i },
+  ],
+  template: {
+    header: ['課程類型', '課程名稱', '級數', '上課星期', '上課時間', '授課教師', '教室', '人數上限'],
+    rows: [
+      ['小班', '綜合聽讀', 'A', '週一至週五', '08:00-10:00', '', '26311', 13],
+      ['選修', '新聞華語', '', '週三', '15:00-17:00', '', '301', 15],
+      ['選修', '華語歌謠', '', '', '', '', '', ''],
+    ],
+  },
+  sample: (d) => {
+    const [r1, r2] = [d.rooms[0]!.id, d.rooms[d.rooms.length - 1]!.id]
+    const t = d.teachers.filter((x) => x.active)
+    const lv = d.program === 'tour' ? '' : 'B'
+    const kind = d.program === 'tour' ? '團體' : '小班'
+    const main = d.subjectNames(subjectKind('小班', d.program))[0] ?? '綜合聽讀'
+    return {
+      name: `${d.term}開課總表（範例）.xlsx`,
+      header: ['課程類型', '課程名稱', '級數', '上課星期', '上課時間', '授課教師', '教室', '人數上限'],
+      rows: [
+        [kind, main, lv, '週一至週五', '08:00-10:00', t[t.length - 1]?.name ?? '', r1, '13'],
+        [kind, '語法練習', lv, '週一至週五', '15:00-17:00', '', r2, '13'],
+        ['選修', '新聞華語', '', '週二、週四', '16:00-17:00', t[t.length - 2]?.name ?? '', r2, '15'],
+        ['選修', '華語歌謠', '', '', '', '', '', ''],
+        ['選修', d.subjectNames('elective')[0] ?? '', '', '', '', '', '', ''],
+        [kind, main, lv, '週一至週五', '18:00-20:00', '', r1, '13'],
+        ['選修', '新聞華語', '', '週五', '13:00-15:00', '陳小明', r1, '15'],
+      ],
+    }
+  },
+  check: (v, d) => {
+    const type = courseType(v, d)
+    const plan = hasPlan(v)
+    const time = v.time ? parseTime(v.time) : null
+    return [
+      v.name!.length > 20 && '課程名稱最多 20 個字',
+      !type && '課程類型須為「小班」或「選修」',
+      plan && !v.days && '上課星期缺漏',
+      v.days && !parseDays(v.days) && '上課星期看不懂（例如：週一至週五、週二、週四）',
+      plan && !v.time && '上課時間缺漏',
+      v.time && !time && '上課時間格式不符（例如：08:00-10:00）',
+      time && (time.dur < 1 || time.dur > 4) && '每次上課須為 1–4 小時',
+      time && time.dur >= 1 && (time.start < 8 || time.start + time.dur > 18) && '上課時間須在 08:00–18:00 之間',
+      plan && !v.room && '教室缺漏',
+      v.room && !roomOf(v, d) && `查無教室「${v.room}」`,
+      v.teacher && !teacherOf(v, d) && `查無教師「${v.teacher}」`,
+      plan &&
+        type === '小班' &&
+        d.program !== 'tour' &&
+        !(LEVELS as readonly string[]).includes(v.level!.toUpperCase()) &&
+        (v.level ? LEVEL_HINT : '級數缺漏'),
+      v.cap && !isInt(v.cap, 1, 60) && '人數上限須為 1–60 的數字',
+    ]
+      .filter(Boolean)
+      .join('、')
+  },
+  toRow: (v, d) => ({ name: v.name!, type: courseType(v, d)!, plan: hasPlan(v) ? planOf(v, d) : null }),
+  notes: (rows, d) => {
+    // 先假裝這些課都建好了，看看會和誰衝堂
+    const made = rows
+      .filter((r) => hasPlan(r.v))
+      .map((r): Course => {
+        const { teacher, ...p } = planOf(r.v, d)
+        return {
+          ...p,
+          teacher: teacher ?? '',
+          id: 'row' + r.line,
+          term: d.term,
+          type: courseType(r.v, d)!,
+          name: r.v.name!,
+          students: [],
+          repeat: DEFAULT_REPEAT,
+          status: '草稿',
+          slot: 0,
+          sec: 0,
+          grp: null,
+          code: `第 ${r.line} 列`,
+        }
+      })
+    const hit = conflicts([...d.list, ...d.others, ...made], d.terms)
+    const seen = new Set(d.subjects.filter((s) => s.active).map((s) => s.kind + s.name))
+    return new Map(
+      rows.map((r) => {
+        const key = subjectKind(courseType(r.v, d)!, d.program) + r.v.name
+        const isNew = !seen.has(key)
+        seen.add(key)
+        const id = 'row' + r.line
+        const cf = hit.filter((x) => x.a.id === id || x.b.id === id)
+        const warn = cf
+          .map((x) =>
+            `${x.kind === '教室重複' ? '教室' : '教師'}和 ${x.a.id === id ? x.b.code : x.a.code} 衝堂`.replace(
+              / (第 \d+ 列) /,
+              '$1',
+            ),
+          )
+          .filter((x, i, a) => a.indexOf(x) === i)
+          .join('、')
+        const text = hasPlan(r.v)
+          ? isNew
+            ? '新增名稱並建立課程'
+            : '建立課程'
+          : isNew
+            ? '新增課程名稱'
+            : '清單已經有，不重複新增'
+        return [r.line, { text, warn }]
+      }),
+    )
+  },
+}
+
+const IMPORT_TYPES = { renew, students, scores, courses, teachers, rooms }
+/** 遊學團不分級，不匯入分級測驗成績；續讀調查只在本季（下一季由本季分配） */
 export const importTypesOf = (d: Data) =>
-  Object.values(IMPORT_TYPES).filter((t) => !(t.kind === 'scores' && d.program === 'tour')) as ImportType[]
+  Object.values(IMPORT_TYPES).filter(
+    (t) => !(t.kind === 'scores' && d.program === 'tour') && !(t.kind === 'renew' && d.term !== d.base.id),
+  ) as ImportType[]
 
 export interface CheckedRow {
   /** Excel 裡的第幾列 */

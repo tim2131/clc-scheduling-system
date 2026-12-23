@@ -7,7 +7,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors'
 import { localNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body } from '../middleware/validate'
-import { loadCourses, loadRooms, loadStudent, loadTeachers, pickTerm } from '../services/repo'
+import { loadCourses, loadRooms, loadStudent, loadSubjects, loadTeachers, pickTerm } from '../services/repo'
 import { loadNotices, markRead } from '../services/notices'
 import { loadStudentRequests } from '../services/requests'
 
@@ -35,12 +35,13 @@ async function myTerm(sbx: string, id: string) {
 async function home(sbx: string, id: string): Promise<StudentHome> {
   const term = await myTerm(sbx, id)
   const s = (await loadStudent(pool, sbx, term.id, id))!
-  const [courses, teachers, rooms, requests, notices] = await Promise.all([
+  const [courses, teachers, rooms, requests, notices, subjects] = await Promise.all([
     loadCourses(pool, sbx),
     loadTeachers(pool, sbx),
     loadRooms(pool, sbx),
     loadStudentRequests(pool, sbx, id),
     loadNotices(pool, sbx, 'student', id),
+    loadSubjects(pool, sbx),
   ])
   const tName = new Map(teachers.map((t) => [t.id, t.name]))
   const rName = new Map(rooms.map((r) => [r.id, r.name]))
@@ -74,6 +75,7 @@ async function home(sbx: string, id: string): Promise<StudentHome> {
         roomName: rName.get(c.room) ?? c.room,
         teacher: tName.get(c.teacher) ?? '',
       })),
+    subjects: subjects.filter((x) => x.en).map(({ name, en }) => ({ name, en })),
     requests,
     notices,
   }

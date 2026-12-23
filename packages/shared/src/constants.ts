@@ -60,6 +60,7 @@ export const SLOT_CODES: Record<string, string> = {
   '4': '下午 15–17',
 }
 export const SLOT_KEYS = ['1', '2', '3', '4'] as const
+export type SlotKey = (typeof SLOT_KEYS)[number]
 /** 遊學團一天只分上午、下午，每次 3 小時 */
 export const TOUR_SLOTS: ReadonlyArray<readonly [number, number]> = [
   [9, 12],
@@ -93,10 +94,10 @@ export const NATIONALITIES = [
   '加拿大',
   '西班牙',
 ] as const
-export const SUBJECTS = ['綜合聽讀', '閱讀寫作', '會話', '發音', '生活詞語'] as const
-/** 遊學團的課程 */
-export const TOUR_SUBJECTS = ['生活華語', '綜合聽讀', '會話', '文化體驗'] as const
-export const ELECTIVES = ['書法與文化', '商用華語', '華語影視賞析', '台語入門'] as const
+/** 課程名稱的分類；名稱清單由管理者在「系統設定 › 課程名稱」維護，存在資料庫 */
+export const SUBJECT_KINDS = { lang: '語言課程', elective: '選修課程', tour: '遊學團課程' } as const
+export type SubjectKind = keyof typeof SUBJECT_KINDS
+export const SUBJECT_KIND_KEYS = Object.keys(SUBJECT_KINDS) as [SubjectKind, ...SubjectKind[]]
 export const EQUIPMENT = ['多媒體設備', '投影機', '電腦/筆電', '白板', '錄音設備'] as const
 export const NOTE_CATEGORIES = ['教室需求', '時段需求', '醫療', '家庭', '工作', '其他'] as const
 

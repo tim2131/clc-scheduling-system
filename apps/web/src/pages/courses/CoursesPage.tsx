@@ -304,6 +304,9 @@ export default function CoursesPage() {
           <button className="btn tb ol2" id="clExp" onClick={() => openExportPreview('課程總表', 'Excel', rows)}>
             <Icon n="export" /> 匯出課程
           </button>
+          <Link className="btn tb ol2" to="/reports/import?type=courses">
+            <Icon n="importFile" /> 匯入開課總表
+          </Link>
           <button className="btn tb ok" id="clNew" onClick={() => nav('/builder')}>
             <Icon n="plus" /> 新增課程
           </button>

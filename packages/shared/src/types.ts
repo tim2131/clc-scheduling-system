@@ -1,5 +1,15 @@
 // 前後端共用的資料型別。欄位名稱沿用原型，方便對照移植。
-import type { CourseStatus, CourseType, Program, RequestStatus, Role, StaffRole, StudentType } from './constants'
+import type {
+  CourseStatus,
+  CourseType,
+  Program,
+  RequestStatus,
+  Role,
+  SlotKey,
+  StaffRole,
+  StudentType,
+  SubjectKind,
+} from './constants'
 
 /** 季別／期別：四季班的一季、暑期短期班的一期、遊學團的一梯 */
 export interface Term {
@@ -12,6 +22,17 @@ export interface Term {
   weeks: number
   /** current＝本季；open＝可排課；closed＝還沒開放（要先發佈前一季） */
   state: 'current' | 'open' | 'closed'
+}
+
+/** 課程名稱清單的一筆：排課、開課志願、匯入開課總表都從這裡選 */
+export interface Subject {
+  id: string
+  name: string
+  /** 英文名稱；沒填時英文版顯示中文 */
+  en: string
+  kind: SubjectKind
+  /** 停用後不能再選，已經排好的課不受影響 */
+  active: boolean
 }
 
 /** 重複設定；until、count 都是 null 時跟著季別行事曆的結束日 */
@@ -123,8 +144,10 @@ export interface Student {
   judgeBy: string
   judgeAt: string | null
   judgeWhy: string
-  /** 續讀意願 */
+  /** 續讀意願（續讀調查） */
   renew: string
+  /** 下一季的時段志願序，例如 ['2', '1']；空陣列 = 沒填，保留原時段 */
+  prefs: SlotKey[]
 }
 
 export interface Room {
@@ -203,6 +226,8 @@ export interface Bootstrap {
   /** 目前季別的學生；老師只拿到自己班上的學生 */
   students: Student[]
   rooms: Room[]
+  /** 課程名稱清單（含停用的），依設定的順序 */
+  subjects: Subject[]
   settings: Settings
   ignored: IgnoredIssue[]
   /** 分班小組成員（學生級數頁顯示） */
@@ -274,6 +299,8 @@ export interface StudentHome {
   }[]
   requests: StudentRequest[]
   notices: Notice[]
+  /** 課程名稱的英文（英文版用） */
+  subjects: Pick<Subject, 'name' | 'en'>[]
 }
 
 /** 站內通知（學生、老師各自看得到自己的） */

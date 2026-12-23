@@ -323,8 +323,7 @@ body:has(.pbuild) .toast {
 }
 .pbuild .bform > .fld:nth-child(-n + 3),
 .pbuild .bform > .fld:nth-child(6),
-.pbuild .bform > .fld:nth-child(7),
-.pbuild .bform > .fld:nth-child(n + 10) {
+.pbuild .bform > .fld:nth-child(n + 9) {
   grid-column: 1 / -1;
 }
 .pbuild .bform label {

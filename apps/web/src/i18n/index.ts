@@ -6,6 +6,12 @@ let lang: Lang = 'zh'
 let translator: ((s: string) => string | null) | null = null
 const subs = new Set<() => void>()
 
+/** 管理者維護的課程名稱：英文名稱存在資料庫，不在 en.json */
+export let names: Record<string, string> = {}
+export function setNames(list: readonly { name: string; en: string }[]) {
+  names = Object.fromEntries(list.filter((x) => x.en).map((x) => [x.name, x.en]))
+}
+
 /** 目前語言的文字；用在 JSX 以外的地方（匯出 Excel、分頁標題…），JSX 裡不用呼叫 */
 export const tr = (s: string) => (translator ? (translator(s) ?? s) : s)
 export const isEnglish = () => !!translator

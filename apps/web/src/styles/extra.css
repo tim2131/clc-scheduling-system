@@ -851,3 +851,175 @@ html:lang(en) .ghs > span:first-child {
     padding: 0;
   }
 }
+
+/* ===== 課程名稱：建立課程的選單＋新增按鈕、調整順序 ===== */
+/* 三類課程的表格欄寬一樣，上下對齊 */
+@media (min-width: 900px) {
+  .sjt {
+    table-layout: fixed;
+  }
+  .sjt th:nth-child(1) {
+    width: 19%;
+  }
+  .sjt th:nth-child(2) {
+    width: 24%;
+  }
+  .sjt th:nth-child(5) {
+    width: 11%;
+  }
+  .sjt th:nth-child(6) {
+    width: 17%;
+  }
+}
+.pair.nmadd {
+  align-items: stretch;
+}
+.pair.nmadd > select {
+  flex: 1 1 auto;
+}
+.pair.nmadd > .btn {
+  flex: none;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0 14px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+@media (min-width: 601px) and (max-width: 1339px) {
+  html:not(.dz) .bform > .bnm {
+    grid-column: span 2;
+  }
+}
+.ordl {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ordl li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ordl li > b {
+  flex: none;
+  width: 28px;
+  color: var(--teal);
+  text-align: center;
+}
+.ordl li > span:not(.chip) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ordl .chip {
+  flex: none;
+}
+.ordl .btn {
+  flex: none;
+  width: 44px;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.ordl .btn.dn .i {
+  transform: rotate(180deg);
+}
+
+/* ===== 續讀調查 ===== */
+.box.svy {
+  margin-bottom: 0;
+  padding: 24px 28px;
+}
+.svy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 28px;
+}
+.svy dl {
+  display: flex;
+  flex: 1 1 420px;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+}
+.svy dt {
+  color: var(--mut);
+  font-size: 14px;
+}
+.svy dd {
+  margin: 2px 0 0;
+}
+.svy dd b {
+  font-size: 24px;
+}
+.svy .btn {
+  flex: none;
+}
+.svy p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* 時段志願序：依序點選 */
+.prefp {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.prefp button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.prefp button b {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line2);
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+}
+.prefp button span {
+  min-width: 0;
+}
+.prefp button[aria-pressed='true'] {
+  border-color: var(--teal);
+  background: var(--teal-t);
+}
+.prefp button[aria-pressed='true'] b {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: #fff;
+}
+@media (max-width: 480px) {
+  .prefp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .svy dl {
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .svy .btn {
+    flex: 1 1 100%;
+  }
+}

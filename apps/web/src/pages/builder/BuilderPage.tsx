@@ -26,6 +26,7 @@ import {
   STUDENT_SORTS,
   STUDENT_TYPES,
   studentIssues,
+  subjectKind,
   WEEKDAYS,
   weeklyHours,
   WISH_NAMES,
@@ -43,6 +44,7 @@ import { Icon } from '../../ui/Icon'
 import { alertBox, closeModal, confirmBox, openModal, toast } from '../../ui/store'
 import { Check, Options, SearchBox, sortStudents, usePager } from '../common'
 import { openConflicts, openIssues, type HardIssue } from '../issues'
+import { openSubjectForm } from '../settings/SubjectForm'
 import { RoomCard, StudentCard, StudentRow, TeacherCard } from './cards'
 import { useCardDrag, type DragKind } from './dnd'
 import { PhoneBuilder, type Step } from './PhoneBuilder'
@@ -446,7 +448,7 @@ function BuilderPage() {
           只有選修課可以不排學生；{tour ? '團體' : '小班'}課程需要排入學生才能儲存。
         </>,
       )
-    const name = b.name.trim() || b.subject
+    const name = b.subject
     const courses = b.classes.map((c) => ({
       ...(c.id ? { id: c.id } : {}),
       term: d.term,
@@ -512,6 +514,8 @@ function BuilderPage() {
     </div>
   )
 
+  const kind = subjectKind(b.type, d.program)
+  const names = subjectsOf(d, b.type, b.type === d.cById(b.editIds[0] ?? '')?.type ? b.was : undefined)
   const form = (
     <>
       <div className="bform">
@@ -520,21 +524,50 @@ function BuilderPage() {
           <input className="in" id="bTerm" value={d.term} readOnly title="依目前選擇的季別，可在行事曆或課程管理切換" />
         </div>
         <div className="fld">
-          <label htmlFor="bName">課程名稱 :</label>
-          <input
+          <label htmlFor="bType">課程類型 :</label>
+          <select
             className="in"
-            id="bName"
-            value={b.name}
-            maxLength={32}
-            placeholder={`沒填會用科目名稱：${b.subject}`}
-            onChange={(e) => set({ name: e.target.value })}
-          />
-        </div>
-        <div className="fld">
-          <label htmlFor="bSub">科目名稱 :</label>
-          <select className="in" id="bSub" value={b.subject} onChange={(e) => set({ subject: e.target.value })}>
-            <Options items={subjectsOf(d, b.type)} />
+            id="bType"
+            value={b.type}
+            onChange={(e) => {
+              const type = e.target.value as CourseType
+              const base = newB(d)
+              set({
+                type,
+                subject: subjectsOf(d, type)[0] ?? '',
+                days: type === '選修' ? [b.days[0] ?? 1] : [...WEEKDAYS],
+                dur: type === '選修' ? 2 : base.dur,
+                cap: base.cap,
+                classes: type === '選修' ? b.classes.map((c) => ({ ...c, students: [] })) : b.classes,
+              })
+            }}
+          >
+            <Options
+              items={[
+                ['小班', tour ? '團體課程' : `小班課程（${CLASS_MIN}–${CLASS_MAX} 人）`],
+                ['選修', '選修課程'],
+              ]}
+            />
           </select>
+        </div>
+        <div className="fld bnm">
+          <label htmlFor="bSub">課程名稱 :</label>
+          <div className="pair nmadd">
+            <select className="in" id="bSub" value={b.subject} onChange={(e) => set({ subject: e.target.value })}>
+              {!b.subject && <option value="">請先新增課程名稱</option>}
+              <Options
+                items={names.map((n) => [n, d.subjectNames(kind).includes(n) ? n : `${n}（已停用）`] as const)}
+              />
+            </select>
+            <button
+              type="button"
+              className="btn ol2"
+              title="清單沒有的課程，可以直接新增"
+              onClick={() => openSubjectForm({ kind, onDone: (name) => set({ subject: name }) })}
+            >
+              <Icon n="plus" /> 新增名稱
+            </button>
+          </div>
         </div>
         <div className="fld">
           <label htmlFor="bLv">級數 :</label>
@@ -571,33 +604,6 @@ function BuilderPage() {
             onChange={(e) => changeTime({ start: Number(e.target.value) })}
           >
             <Options items={startOptions} />
-          </select>
-        </div>
-        <div className="fld">
-          <label htmlFor="bType">課程類型 :</label>
-          <select
-            className="in"
-            id="bType"
-            value={b.type}
-            onChange={(e) => {
-              const type = e.target.value as CourseType
-              const base = newB(d)
-              set({
-                type,
-                subject: subjectsOf(d, type)[0]!,
-                days: type === '選修' ? [b.days[0] ?? 1] : [...WEEKDAYS],
-                dur: type === '選修' ? 2 : base.dur,
-                cap: base.cap,
-                classes: type === '選修' ? b.classes.map((c) => ({ ...c, students: [] })) : b.classes,
-              })
-            }}
-          >
-            <Options
-              items={[
-                ['小班', tour ? '團體課程' : `小班課程（${CLASS_MIN}–${CLASS_MAX} 人）`],
-                ['選修', '選修課程'],
-              ]}
-            />
           </select>
         </div>
         <div className="fld">
@@ -730,7 +736,7 @@ function BuilderPage() {
   const classTabs = multi > 1 && (
     <div className="ctbar">
       <b>
-        同時段 {multi} 個班級{isEdit && `（${b.name}・${when}）`}，點選切換要調整的班級
+        同時段 {multi} 個班級{isEdit && `（${b.was}・${when}）`}，點選切換要調整的班級
       </b>
       <div className="classtabs" role="tablist">
         {b.classes.map((c, i) => (
@@ -1262,7 +1268,7 @@ function BuilderPage() {
         b={b}
         isEdit={isEdit}
         start={(['t', 'r', 's'] as Step[]).find((k) => k === params.get('step')) ?? 'c'}
-        title={isEdit ? `編輯課程：${b.name}` : '建立新課程'}
+        title={isEdit ? `編輯課程：${b.was}` : '建立新課程'}
         first={
           isEdit ? (
             <>
@@ -1321,7 +1327,7 @@ function BuilderPage() {
   return (
     <div ref={root} className="bedit">
       <div className="ph">
-        編輯課程：{b.name}
+        編輯課程：{b.was}
         <span className="sub">
           {b.classes.map((_, i) => code(i)).join('、')}・{d.term}
         </span>

@@ -1,7 +1,6 @@
 // 建立／編輯課程的表單狀態與推導（不含畫面）
 import {
   CLASS_MAX,
-  ELECTIVES,
   LEVELS,
   MAX_PARALLEL,
   NO_LEVEL,
@@ -9,9 +8,8 @@ import {
   planRow,
   slotOf,
   slotStart,
-  SUBJECTS,
+  subjectKind,
   TOUR_MAX,
-  TOUR_SUBJECTS,
   WEEKDAYS,
   type Course,
   type CourseType,
@@ -30,7 +28,9 @@ export interface B {
   editIds: string[]
   /** 從「時段意願與開班」帶進來 */
   plan: { level: string; code: string } | null
-  name: string
+  /** 編輯前的課程名稱；新課程是空字串 */
+  was: string
+  /** 課程名稱：從管理者維護的清單選 */
   subject: string
   type: CourseType
   level: string
@@ -59,8 +59,8 @@ export function newB(d: Data): B {
   return {
     editIds: [],
     plan: null,
-    name: '',
-    subject: tour ? TOUR_SUBJECTS[0] : SUBJECTS[0],
+    was: '',
+    subject: subjectsOf(d, '小班')[0] ?? '',
     type: '小班',
     level,
     days: [...WEEKDAYS],
@@ -89,7 +89,7 @@ export function loadB(d: Data, id: string): B | null {
   return {
     ...b,
     editIds: group.map((x) => x.id),
-    name: c.name,
+    was: c.name,
     subject: c.name,
     type: c.type,
     level: c.level === '—' ? LEVELS[0] : c.level,
@@ -115,7 +115,14 @@ export function initB(d: Data, q: URLSearchParams): B {
   if (start >= 8 && start <= 17) b.start = start
   // 小班課程固定週一到週五；選修，或點的是週末時才只帶那一天
   if (q.get('type') === '選修')
-    Object.assign(b, { type: '選修', subject: ELECTIVES[0], days: [day || 4], start: start || 15, dur: 2, cap: 15 })
+    Object.assign(b, {
+      type: '選修',
+      subject: subjectsOf(d, '選修')[0] ?? '',
+      days: [day || 4],
+      start: start || 15,
+      dur: 2,
+      cap: 15,
+    })
   else if (day > 5) b.days = [day]
   const level = q.get('level')
   const code = q.get('code')
@@ -138,8 +145,8 @@ export const planOf = (d: Data, level: string, code: string) =>
     size: d.settings.planSize,
   })
 
-export const subjectsOf = (d: Data, type: CourseType): readonly string[] =>
-  type === '選修' ? ELECTIVES : d.program === 'tour' ? TOUR_SUBJECTS : SUBJECTS
+/** 這種課可以選的課程名稱；was＝編輯前的名稱，停用了也留著 */
+export const subjectsOf = (d: Data, type: CourseType, was?: string) => d.subjectNames(subjectKind(type, d.program), was)
 export const levelOf = (b: B) => (b.type === '選修' ? '—' : b.level)
 
 /** 同一段時間的其他課（含日期重疊的其他類別），用來標示老師、教室是否被占用 */

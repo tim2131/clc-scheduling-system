@@ -10,7 +10,7 @@ import { localNow } from '../lib/time'
 import seed from '../db/seed.json' with { type: 'json' }
 
 /** 示範資料結構有變時加一：帶著舊版沙盒回來的訪客會自動換到新的示範環境 */
-export const SEED_VERSION = 2
+export const SEED_VERSION = 3
 
 export const BCRYPT_COST = config.isTest ? 4 : 12
 
@@ -54,6 +54,12 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
     'rooms',
     ['sandbox_id', 'id', 'name', 'cap', 'bld', 'equipment', 'open_hours', 'status'],
     seed.rooms.map((r) => [sbx, r.id, r.name, r.cap, r.bld, j(r.eq), r.open, r.st]),
+  )
+  await bulk(
+    conn,
+    'subjects',
+    ['sandbox_id', 'id', 'name', 'name_en', 'kind', 'position'],
+    seed.subjects.map((s, i) => [sbx, s.id, s.name, s.en, s.kind, i]),
   )
   await bulk(
     conn,
@@ -324,6 +330,7 @@ const CHILD_TABLES = [
   'students',
   'teachers',
   'rooms',
+  'subjects',
   'terms',
   'users',
   'logs',

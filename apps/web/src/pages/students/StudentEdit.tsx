@@ -9,6 +9,7 @@ import {
   SLOT_KEYS,
   SPECIAL_STATUSES,
   type Student,
+  type SlotKey,
   type StudentNote,
 } from '@sched/shared'
 import { api } from '../../lib/api'
@@ -22,6 +23,33 @@ const FORCED_SLOTS = ['上午（週一至週五 08:00–12:00）', '上午 08:00
 const placeholder = (cat: string) =>
   cat === '教室需求' ? '例如：需安排低樓層或無障礙教室' : cat === '時段需求' ? '例如：每週三下午無法上課' : '請輸入內容'
 
+/** 依序點選時段排出志願；再點一次取消，後面的往前遞補 */
+function PrefPicks({ value, onChange }: { value: SlotKey[]; onChange: (v: SlotKey[]) => void }) {
+  return (
+    <>
+      <div className="prefp" role="group" aria-label="下一季時段志願序">
+        {SLOT_KEYS.map((k) => {
+          const i = value.indexOf(k)
+          return (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={i >= 0}
+              onClick={() => onChange(i >= 0 ? value.filter((x) => x !== k) : [...value, k])}
+            >
+              <b>{i >= 0 ? i + 1 : ''}</b>
+              <span>{slotLabel(k)}</span>
+            </button>
+          )
+        })}
+      </div>
+      <small className="muted">
+        {value.length ? '數字是志願順序，再點一次取消。' : '依想要的順序點選；沒選就保留原時段。'}
+      </small>
+    </>
+  )
+}
+
 function StudentForm({ id }: { id: string }) {
   const d = useData()
   const patch = usePatch()
@@ -33,6 +61,8 @@ function StudentForm({ id }: { id: string }) {
   const [forcedOn, setForcedOn] = useState(!!s?.forced)
   const [forced, setForced] = useState(s?.forced ?? { slot: FORCED_SLOTS[0]!, why: '' })
   const [why, setWhy] = useState(s?.judgeWhy ?? '')
+  const [renew, setRenew] = useState(s?.renew ?? '—')
+  const [prefs, setPrefs] = useState<SlotKey[]>(s?.prefs ?? [])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   if (!s) return <div className="mb">找不到這位學生</div>
@@ -57,6 +87,7 @@ function StudentForm({ id }: { id: string }) {
         api.patch<{ student: Student }>(withTerm('/students/' + s.id, d.term), {
           code,
           special,
+          ...(renew !== '—' ? { renew, prefs: renew === '不續讀' ? [] : prefs } : {}),
           notes: notes.filter((n) => n[1].trim()).map((n) => [n[0], n[1].trim()]),
           forced: forcedOn ? { slot: forced.slot, why: forced.why.trim() || '未填原因' } : null,
         }),
@@ -306,6 +337,23 @@ function StudentForm({ id }: { id: string }) {
                 </select>
               </div>
             </div>
+            {s.renew !== '—' && d.term === d.base.id && (
+              <>
+                <h3>續讀調查</h3>
+                <div className="fld">
+                  <label htmlFor="seRn">續讀意願 :</label>
+                  <select className="in" id="seRn" value={renew} onChange={(e) => setRenew(e.target.value)}>
+                    <Options items={['確定續讀', '未回覆', '不續讀']} />
+                  </select>
+                </div>
+                {renew !== '不續讀' && (
+                  <div className="fld" style={{ marginTop: 14 }}>
+                    <label>下一季時段志願序 :</label>
+                    <PrefPicks value={prefs} onChange={setPrefs} />
+                  </div>
+                )}
+              </>
+            )}
             <h3>出席紀錄摘要</h3>
             <table className="tbl z c">
               <thead>

@@ -18,6 +18,7 @@ import { insertCourse, setStudents, updateCourse } from '../services/courses'
 import { notify } from '../services/notices'
 import { loadCourses, loadTerms, pickTerm } from '../services/repo'
 import { assertEnrolled, assertRefs } from '../services/refs'
+import { assertCourseNames } from '../services/subjects'
 
 export const coursesRouter = Router()
 coursesRouter.use(requireRole('admin'))
@@ -54,6 +55,7 @@ coursesRouter.post('/', async (req, res) => {
       )
     }
     await assertRefs(conn, sbx, { teachers: courses.map((c) => c.teacher), rooms: courses.map((c) => c.room) })
+    await assertCourseNames(conn, sbx, courses)
     const out: string[] = []
     for (const c of courses) out.push(await insertCourse(conn, sbx, c))
     const first = courses[0]!
@@ -78,6 +80,12 @@ coursesRouter.put('/group', async (req, res) => {
     const term = before[0]!.term
     if (courses.some((c) => c.term !== term)) throw badRequest('不能把課程改到其他季別')
     if (courses.some((c) => c.id && !ids.includes(c.id))) throw badRequest('課程編號不正確')
+    await assertCourseNames(
+      conn,
+      sbx,
+      courses,
+      before.map((c) => c.name),
+    )
     await assertRefs(conn, sbx, { teachers: courses.map((c) => c.teacher), rooms: courses.map((c) => c.room) })
     await assertEnrolled(
       conn,
@@ -163,6 +171,7 @@ coursesRouter.patch('/:id', async (req, res) => {
     const next = { ...before, ...patch }
     if (next.start + next.dur > 18) patch.dur = next.dur = 18 - next.start
     if (before.type === '選修') delete patch.students
+    await assertCourseNames(conn, sbx, [next], [before.name])
     await assertRefs(conn, sbx, {
       teachers: patch.teacher ? [patch.teacher] : [],
       rooms: patch.room ? [patch.room] : [],

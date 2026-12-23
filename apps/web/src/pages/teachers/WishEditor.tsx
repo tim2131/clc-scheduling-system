@@ -1,6 +1,7 @@
 // 開課志願：第一到第五志願只選課程名稱、要依序填、不能重複；清單沒有的課程用「其他」，可以新增好幾筆
 import { useRef } from 'react'
-import { ELECTIVES, LEVELS, MAX_OTHER_WISHES, MAX_WISHES, SUBJECTS, WISH_NAMES } from '@sched/shared'
+import { LEVELS, MAX_OTHER_WISHES, MAX_WISHES, SUBJECT_KINDS, WISH_NAMES } from '@sched/shared'
+import { useData } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { toast } from '../../ui/store'
 import { Check } from '../common'
@@ -49,7 +50,12 @@ export function WishSelect({
   onChange: (wishes: string[]) => void
   label: string
 }) {
+  const d = useData()
   const locked = i > wishes.length
+  const lang = d.subjectNames('lang')
+  const elective = d.subjectNames('elective')
+  // 以前選的課程已經停用：留在選單裡，才看得到原本填了什麼
+  const off = wishes.filter((w) => !lang.includes(w) && !elective.includes(w))
   const group = (name: string, items: readonly string[]) => (
     <optgroup label={name}>
       {items.map((x) => {
@@ -77,8 +83,9 @@ export function WishSelect({
       }}
     >
       <option value="">{locked ? `請先選${WISH_NAMES[i - 1]}` : '（未填）'}</option>
-      {group('語言課程', SUBJECTS)}
-      {group('選修課程', ELECTIVES)}
+      {group(SUBJECT_KINDS.lang, lang)}
+      {group(SUBJECT_KINDS.elective, elective)}
+      {off.length > 0 && group('已停用', off)}
     </select>
   )
 }

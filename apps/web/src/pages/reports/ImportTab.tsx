@@ -1,7 +1,7 @@
 // Excel 批次匯入：選類型 → 上傳 → 對映欄位 → 檢查 → 只匯入正確的資料
 import { useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import type { Room, Student, Teacher } from '@sched/shared'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import type { Course, Room, Student, Subject, Teacher } from '@sched/shared'
 import { api } from '../../lib/api'
 import { downloadXlsx, type Cell } from '../../lib/export'
 import { run, useData, usePatch, withTerm } from '../../state/data'
@@ -40,11 +40,12 @@ async function readSheet(f: File): Promise<Cell[][]> {
 export function ImportTab() {
   const d = useData()
   const types = importTypesOf(d)
-  const [kind, setKind] = useState<ImportType['kind']>('students')
+  const [params, setParams] = useSearchParams()
+  const kind = params.get('type') ?? 'students'
   const t = (types.find((x) => x.kind === kind) ?? types[0]!) as ImportType
   return (
     // 換類型或換季別時，整個流程重來
-    <ImportFlow key={t.kind + d.term} t={t} types={types} onKind={setKind} />
+    <ImportFlow key={t.kind + d.term} t={t} types={types} onKind={(k) => setParams({ type: k }, { replace: true })} />
   )
 }
 
@@ -133,6 +134,8 @@ function ImportFlow({
   const [done, setDone] = useState<{ ok: number; bad: number } | null>(null)
   const checked = useMemo(() => (done ? [] : checkRows(t, sheet.rows, map, d)), [t, sheet, map, d, done])
   const good = checked.filter((r) => !r.err)
+  const notes = done ? undefined : t.notes?.(good, d)
+  const warned = notes ? [...notes.values()].filter((x) => x.warn).length : 0
   const bad = checked.length - good.length
   const dup = (i: number) => !!map[i] && map.some((k, j) => j !== i && k === map[i])
   const missing = t.fields.filter((f) => f.required && !map.includes(f.key))
@@ -156,10 +159,14 @@ function ImportFlow({
     if (map.some((_, i) => dup(i)) || missing.length) return toast('欄位對映還有重複或未對應的欄位，請先調整')
     setBusy(true)
     const r = await run(
-      api.post<{ count: number; students: Student[]; teachers: Teacher[]; rooms: Room[] }>(
-        withTerm('/import/' + t.kind, d.term),
-        { rows: good.map((x) => t.toRow(x.v, d)) },
-      ),
+      api.post<{
+        count: number
+        students: Student[]
+        teachers: Teacher[]
+        rooms: Room[]
+        courses: Course[]
+        subjects: Subject[]
+      }>(withTerm('/import/' + t.kind, d.term), { rows: good.map((x) => t.toRow(x.v, d)) }),
     )
     setBusy(false)
     if (!r) return
@@ -167,6 +174,8 @@ function ImportFlow({
     patch.students(r.students)
     patch.teachers(r.teachers)
     patch.rooms(r.rooms)
+    patch.courses(r.courses)
+    patch.subjects(r.subjects)
     toast(`已匯入 ${r.count} 筆${t.label}${bad ? `，${bad} 筆錯誤未匯入` : ''}`)
   }
 
@@ -203,6 +212,11 @@ function ImportFlow({
           </button>
         </div>
       </div>
+      {t.hint && (
+        <p className="muted" style={{ margin: '-6px 0 16px' }}>
+          {t.hint}
+        </p>
+      )}
       <label
         className={'drop' + (over ? ' over' : '')}
         style={{ display: 'block', cursor: 'pointer' }}
@@ -322,6 +336,14 @@ function ImportFlow({
               <div>共 {checked.length} 筆，格式全部正確。</div>
             </div>
           )}
+          {warned > 0 && (
+            <div className="note amb" style={{ marginBottom: 10 }}>
+              <Icon n="info" c="#b7770f" />
+              <div>
+                有 <b>{warned} 筆會衝堂</b>，仍然可以匯入，匯入後再到行事曆調整。
+              </div>
+            </div>
+          )}
           <div className="scroll">
             <table className="tbl">
               <thead>
@@ -330,7 +352,7 @@ function ImportFlow({
                   {t.fields.map((f) => (
                     <th key={f.key}>{f.label}</th>
                   ))}
-                  <th>錯誤原因</th>
+                  <th>{t.notes ? '檢查結果' : '錯誤原因'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -346,7 +368,16 @@ function ImportFlow({
                         )}
                       </td>
                     ))}
-                    <td style={{ color: '#b83a2e', fontWeight: 600 }}>{r.err}</td>
+                    {r.err || !notes ? (
+                      <td style={{ color: '#b83a2e', fontWeight: 600 }}>{r.err}</td>
+                    ) : (
+                      <td style={{ color: '#1f6a73', fontWeight: 600 }}>
+                        {notes.get(r.line)?.text}
+                        {notes.get(r.line)?.warn && (
+                          <small style={{ color: '#8a5a06', display: 'block' }}>{notes.get(r.line)?.warn}</small>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

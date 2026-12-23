@@ -17,6 +17,7 @@ import { localNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
 import { notify } from '../services/notices'
+import { assertWishNames } from '../services/subjects'
 import { loadSettings, loadTeachers, loadTerms, nextId, toTeacher } from '../services/repo'
 
 const COLS: Record<string, [string, boolean]> = {
@@ -59,6 +60,7 @@ teachersRouter.put('/me/wishes', requireRole('teacher'), async (req, res) => {
   if (!wishCollecting(await loadSettings(pool, sbx), localNow().slice(0, 10)))
     throw conflict('志願收集已截止，如需修改請聯絡排課老師')
   const v = body(req, wishSchema)
+  await assertWishNames(pool, sbx, [{ id: tid, wishes: v.wishes }])
   await update(sbx, tid, { ...v, wishAt: localNow() })
   await audit(req, '更新', '個人開課志願與可授課級數')
   res.json({ teacher: await one(sbx, tid) })
@@ -83,6 +85,7 @@ teachersRouter.patch('/teachers/wish-collect', requireRole('admin'), async (req,
 teachersRouter.put('/teachers/wishes', requireRole('admin'), async (req, res) => {
   const { rows } = body(req, wishBatchSchema)
   const sbx = req.sandbox!.id
+  await assertWishNames(pool, sbx, rows)
   await tx(async (conn) => {
     for (const r of rows) {
       const none = !r.wishes?.length && !r.others.length
@@ -129,6 +132,7 @@ teachersRouter.post('/teachers/remind', requireRole('admin'), async (req, res) =
 teachersRouter.post('/teachers', requireRole('admin'), async (req, res) => {
   const v = body(req, teacherSchema)
   const sbx = req.sandbox!.id
+  await assertWishNames(pool, sbx, [v])
   const id = await tx(async (conn) => {
     const id = await nextId(conn, 'teachers', sbx, 'T', 3)
     await exec(
@@ -160,6 +164,7 @@ teachersRouter.patch('/teachers/:id', requireRole('admin'), async (req, res) => 
   const id = param(req, 'id')
   const v = body(req, teacherPatchSchema)
   const sbx = req.sandbox!.id
+  await assertWishNames(pool, sbx, [{ id, wishes: v.wishes }])
   await update(sbx, id, v)
   const t = await one(sbx, id)
   const what =

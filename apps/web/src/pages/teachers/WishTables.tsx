@@ -1,6 +1,6 @@
 // 管理者看志願：依課程整理、逐位編輯後一次儲存
 import { useState } from 'react'
-import { ELECTIVES, MAX_WISHES, SUBJECTS, WISH_NAMES, wishError, type Teacher } from '@sched/shared'
+import { MAX_WISHES, WISH_NAMES, wishError, type Teacher } from '@sched/shared'
 import { api } from '../../lib/api'
 import { run, useData, usePatch } from '../../state/data'
 import { Icon } from '../../ui/Icon'
@@ -10,7 +10,6 @@ import { usePhone } from '../../lib/useMedia'
 import { Options } from '../common'
 import { fromWishState, toWishState, WishEditor } from './WishEditor'
 
-const COURSES: readonly string[] = [...SUBJECTS, ...ELECTIVES]
 const RANKS = Array.from({ length: MAX_WISHES }, (_, i) => i)
 
 /** 每門課由第一志願到第五志願列出老師；同一志願裡，剩餘時數多的排前面 */
@@ -18,6 +17,10 @@ function SummaryBody() {
   const d = useData()
   const act = d.teachers.filter((x) => x.active)
   const free = (x: Teacher) => x.base - d.tHours(x.id)
+  // 停用的課程只要還有老師填，就繼續列出來
+  const COURSES = [
+    ...new Set([...d.subjectNames('lang'), ...d.subjectNames('elective'), ...act.flatMap((x) => x.wishes ?? [])]),
+  ]
   const extra = [...new Set(act.flatMap((x) => x.others))].filter((o) => !COURSES.includes(o))
   const none = act.filter((x) => !x.wishes)
   const cell = (l: Teacher[]) =>
@@ -114,7 +117,7 @@ function BatchBody() {
     if (!res) return false
     patch.teachers(res.teachers)
     const noLevel = res.teachers.filter(
-      (t) => t.active && t.wishes?.some((w) => (SUBJECTS as readonly string[]).includes(w)) && !t.lv.length,
+      (t) => t.active && t.wishes?.some((w) => d.subjectNames('lang').includes(w)) && !t.lv.length,
     )
     toast(
       noLevel.length

@@ -9,6 +9,7 @@ import {
   loadRooms,
   loadSettings,
   loadStudents,
+  loadSubjects,
   loadTeachers,
   loadTerms,
   pickTerm,
@@ -36,13 +37,14 @@ bootstrapRouter.get('/bootstrap', async (req, res) => {
   const admin = hasRole(req, 'admin')
   const seeAll = admin || hasRole(req, 'placer')
   const tid = req.user!.teacherId
-  const [terms, allCourses, allTeachers, allStudents, rooms, settings, requests, ignored, placers, notices] =
+  const [terms, allCourses, allTeachers, allStudents, rooms, subjects, settings, requests, ignored, placers, notices] =
     await Promise.all([
       loadTerms(pool, sbx),
       loadCourses(pool, sbx),
       loadTeachers(pool, sbx),
       loadStudents(pool, sbx, term),
       loadRooms(pool, sbx),
+      loadSubjects(pool, sbx),
       loadSettings(pool, sbx),
       admin ? loadRequests(pool, sbx) : Promise.resolve([]),
       loadIgnored(pool, sbx),
@@ -61,6 +63,7 @@ bootstrapRouter.get('/bootstrap', async (req, res) => {
     teachers: admin ? allTeachers : allTeachers.filter((t) => t.id === tid),
     students: seeAll ? allStudents : allStudents.filter((s) => mine.has(s.id)),
     rooms,
+    subjects,
     settings: admin ? settings : { ...settings, openDecisions: {} },
     ignored,
     placers,

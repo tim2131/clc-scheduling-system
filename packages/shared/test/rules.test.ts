@@ -5,6 +5,7 @@ import {
   conflicts,
   courseTime,
   daysName,
+  fillSeats,
   findTransferCourse,
   forcedOk,
   heat,
@@ -76,6 +77,7 @@ const stu = (id: string, o: Partial<Student> = {}): Student => ({
   judgeAt: null,
   judgeWhy: '',
   renew: '確定續讀',
+  prefs: [],
   ...o,
 })
 const term = (id: string, start: string, end: string, program: Term['program'] = 'reg'): Term => ({
@@ -278,6 +280,60 @@ describe('自動分配下一季', () => {
     expect(p.seats.C2).toEqual(['S3', 'S5'])
     expect(p.wait).toEqual([])
   })
+})
+
+describe('時段志願序', () => {
+  const src = recode([
+    mk('C1', { cap: 2, students: ['S1', 'S2'] }),
+    mk('C2', { start: 10, cap: 1, students: ['S3'] }),
+    mk('C3', { start: 13, cap: 5 }),
+  ])
+  const plan = (all: Student[], o = {}) => planNextTerm(src, all, 'W', { scope: 'students', ...o })
+  const at = (p: ReturnType<typeof plan>, id: string) => p.stu.find((x) => x.s.id === id)!
+
+  it('先排完第一志願，額滿的再看第二志願；原班學生優先', () => {
+    const p = plan([
+      stu('S1', { prefs: ['2', '3'] }),
+      stu('S2', { prefs: ['1'] }),
+      stu('S3', { code: '2', prefs: ['2'] }),
+      stu('S4', { type: 'cont', prefs: ['2', '1'], enroll: '2026-01-01 09:00' }),
+    ])
+    expect(p.seats).toEqual({ C1: ['S2', 'S4'], C2: ['S3'], C3: ['S1'] })
+    expect(at(p, 'S1')).toMatchObject({ to: 'B3', rank: 2, full: false })
+    expect(at(p, 'S1').why).toContain('前 1 個志願額滿或沒有開班')
+    expect(at(p, 'S2')).toMatchObject({ to: 'B1', rank: 1 })
+  })
+  it('志願都排不進去：列為額滿待安排；手動改班就不看志願', () => {
+    const all = [stu('S3', { code: '2', prefs: ['2'] }), stu('S1', { prefs: ['2', '4'] })]
+    const p = plan(all)
+    expect(at(p, 'S1')).toMatchObject({ to: 'B2', full: true, rank: 0 })
+    expect(p.wait).toEqual(['S1'])
+    expect(plan(all, { studentTo: { S1: 'B3' } }).seats.C3).toEqual(['S1'])
+  })
+  it('不續讀的不排；本季新生交了調查就當舊生排', () => {
+    const p = plan([stu('S1', { renew: '不續讀', prefs: ['3'] }), stu('S2', { type: 'new', prefs: ['3'] })])
+    expect(p.seats.C3).toEqual(['S2'])
+    expect(at(p, 'S1').to).toBe('—')
+  })
+})
+
+it('自動編班：同級、同時段、有名額，依報名先後', () => {
+  const list = recode([mk('C1', { cap: 2, students: ['S1'] }), mk('C2', { start: 10 })])
+  const r = fillSeats(
+    list,
+    [
+      stu('S1'),
+      stu('S2', { enroll: '2026-12-02 09:00' }),
+      stu('S3', { enroll: '2026-12-01 09:00' }),
+      stu('S4', { code: '2' }),
+      stu('S5', { level: '—' }),
+    ],
+    [{ id: 'R1', cap: 20 }],
+    'W',
+  )
+  expect(r.added.map((x) => x.student.id + ' ' + x.course.id).sort()).toEqual(['S3 C1', 'S4 C2'])
+  expect(r.none.map((s) => s.id)).toEqual(['S2'])
+  expect(r.ungraded).toBe(1)
 })
 
 it('學生申請換時段：找同級、有名額、人數最少的班', () => {

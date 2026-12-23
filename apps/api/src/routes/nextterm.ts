@@ -55,10 +55,11 @@ nextTermRouter.post('/publish', async (req, res) => {
     })
 
     // 1. 學生：不續讀的不帶過去；確定分配的升一級，其餘留待判定
+    const had = new Set(courses.filter((c) => c.term === cur.id).flatMap((c) => c.students))
     const rows = plan.stu
       .filter((x) => x.st !== '不續讀')
-      .map(({ s, to, st, srcId }) => {
-        const placed = !!srcId || courses.some((c) => c.term === cur.id && c.students.includes(s.id))
+      .map(({ s, to, st }) => {
+        const placed = had.has(s.id)
         const ok = st === '自動分配' && to !== '—'
         const graded = s.level !== '—'
         return [
@@ -87,8 +88,8 @@ nextTermRouter.post('/publish', async (req, res) => {
         [rows],
       )
     // 本季有上課的學生，把這一季寫進學習歷程
-    for (const { s, srcId } of plan.stu) {
-      if (s.level === '—' || !srcId || s.hist.some((h) => h[0] === cur.id)) continue
+    for (const { s } of plan.stu) {
+      if (s.level === '—' || !had.has(s.id) || s.hist.some((h) => h[0] === cur.id)) continue
       await exec(conn, 'UPDATE students SET history = ? WHERE sandbox_id = ? AND id = ?', [
         JSON.stringify([[cur.id, s.level], ...s.hist]),
         sbx,

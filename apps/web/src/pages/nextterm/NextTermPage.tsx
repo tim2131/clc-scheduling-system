@@ -215,8 +215,13 @@ function Wizard({ next }: { next: Term }) {
   const cnt = (k: StudentType) => plan.stu.filter((x) => x.s.type === k).length
   const cntSt = (k: StudentPlanStatus, t?: StudentType) =>
     plan.stu.filter((x) => x.st === k && (!t || x.s.type === t)).length
+  const survey = (k: string) => d.students.filter((s) => s.active && s.type === 'cont' && s.renew === k)
   const codes = [...new Set(plan.map.map((m) => m.code))]
   const noTeacher = draft.filter((c) => !c.teacher).length
+
+  /** 有填時段志願序、已經排過的學生；fullN＝志願都排不進去的 */
+  const ranked = plan.stu.filter((x) => x.st === '自動分配' && x.s.prefs.length && !to[x.s.id])
+  const fullN = ranked.filter((x) => x.full).length
 
   /** 還沒確認的回流生、未回覆續讀的學生 */
   const unsure = plan.stu.filter((x) => x.to !== '—' && x.st !== '自動分配' && x.st !== '不續讀')
@@ -326,6 +331,29 @@ function Wizard({ next }: { next: Term }) {
               <input className="in" id="ntTo" value={next.id} readOnly />
             </div>
           </div>
+          <h3 style={{ marginTop: 26 }}>續讀調查</h3>
+          <div className="box svy">
+            <dl>
+              {(['確定續讀', '未回覆', '不續讀'] as const).map((k) => (
+                <div key={k}>
+                  <dt data-en={k === '未回覆' ? 'No reply' : undefined}>{k}</dt>
+                  <dd>
+                    <b>{survey(k).length}</b> 位
+                  </dd>
+                </div>
+              ))}
+              <div>
+                <dt>已填時段志願</dt>
+                <dd>
+                  <b>{d.students.filter((s) => s.active && s.prefs.length > 0).length}</b> 位
+                </dd>
+              </div>
+            </dl>
+            <button type="button" className="btn sm ol2" onClick={() => nav('/reports/import?type=renew')}>
+              <Icon n="importFile" /> 匯入續讀調查結果
+            </button>
+            <p className="small muted">先匯入舊生的續讀意願和時段志願序，系統排完舊生後，再到下一季分批匯入新生。</p>
+          </div>
           <h3 style={{ marginTop: 26 }}>複製範圍</h3>
           <div className="grid3" role="radiogroup" aria-label="複製範圍">
             {SCOPES.map(([k, t, desc]) => (
@@ -358,6 +386,13 @@ function Wizard({ next }: { next: Term }) {
                 理論上<b data-en=" one level per term">一季升一級</b>：<span className="nw">A → B → C…</span>
                 ；課程代碼同步升級，例如 <span className="nw">A101 → B101</span>、<span className="nw">A1 → B1</span>
                 （數字代表時段，升級後時段不變）
+              </span>
+            </p>
+            <p>
+              <Icon n="sort" c="#28737d" />
+              <span>
+                填了<b data-en=" slot preferences ">時段志願序</b>
+                的學生依志願排：先排完所有人的第一志願，額滿的再看第二志願；原班學生優先，其餘依報名時間先後。沒填就保留原時段
               </span>
             </p>
             <p>
@@ -405,6 +440,25 @@ function Wizard({ next }: { next: Term }) {
               </div>
             ))}
           </div>
+          {withStudents && ranked.length > 0 && (
+            <div className={'note ' + (fullN ? 'amb' : 'blue')} style={{ marginBottom: 16 }}>
+              <Icon n={fullN ? 'info' : 'check'} c={fullN ? '#b7770f' : '#28737d'} />
+              <div>
+                {ranked.length} 位學生依時段志願序分配：
+                {[1, 2, 3, 4]
+                  .map((r) => [r, ranked.filter((x) => x.rank === r).length] as const)
+                  .filter(([, n]) => n)
+                  .map(([r, n]) => `第 ${r} 志願 ${n} 位`)
+                  .join('、')}
+                {fullN > 0 && (
+                  <>
+                    。<b>{fullN} 位志願時段都額滿</b>，請在下方改排其他班，或發佈後加開班級
+                  </>
+                )}
+                。
+              </div>
+            </div>
+          )}
           <h3>班別升級對照</h3>
           <div className="scroll">
             <table className="tbl z nw">
@@ -478,8 +532,17 @@ function Wizard({ next }: { next: Term }) {
                       <b>{x.to}</b>
                     </td>
                     <td>
-                      <span className={'pill ' + (PILL[x.st] ?? 'p-amb')} style={{ fontSize: 12.5 }}>
-                        {x.st === '自動分配' && ok.includes(x.s.id) ? '已確認' : x.st}
+                      <span
+                        className={'pill ' + (x.full ? 'p-amb' : (PILL[x.st] ?? 'p-amb'))}
+                        style={{ fontSize: 12.5 }}
+                      >
+                        {x.full
+                          ? '額滿待安排'
+                          : x.rank
+                            ? `第 ${x.rank} 志願`
+                            : x.st === '自動分配' && ok.includes(x.s.id)
+                              ? '已確認'
+                              : x.st}
                       </span>
                     </td>
                     <td>
@@ -613,7 +676,8 @@ function Wizard({ next }: { next: Term }) {
             {(
               [
                 ['查看下一季課表', '/calendar', 'ol'],
-                ['前往智慧分班', '/students?wait=1', 'pri'],
+                ['前往智慧分班', '/students?wait=1', 'ol'],
+                ['匯入新生名單', '/reports/import?type=students', 'pri'],
               ] as const
             ).map(([l, url, cls]) => (
               <button
@@ -630,6 +694,8 @@ function Wizard({ next }: { next: Term }) {
             ))}
           </div>
           <p className="small muted" style={{ marginTop: 18 }}>
+            新生可以分好幾批匯入，判定級數後在學生管理按「自動編班」，就會排進剩下的名額。
+            <br />
             下一季已經自成一季，之後的調整不會影響本季。每個示範環境只能發佈一次；想重來可以從帳號選單「還原示範資料」。
           </p>
         </div>

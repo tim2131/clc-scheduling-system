@@ -1,19 +1,21 @@
 // 學生管理：學生名單與判定、時段意願與開班、學生換時段申請；遊學團另外以團為單位顯示
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
+  fillSeats,
   levelName,
   LEVELS,
   NATIONALITIES,
   STUDENT_SORTS,
   STUDENT_TYPES,
+  type Course,
   type Student,
   type StudentType,
 } from '@sched/shared'
 import { api } from '../../lib/api'
 import { run, useData, usePatch, withTerm } from '../../state/data'
 import { Icon } from '../../ui/Icon'
-import { confirmBox, toast } from '../../ui/store'
+import { alertBox, confirmBox, toast } from '../../ui/store'
 import { Tabs } from '../../ui/Tabs'
 import { PER, useListView } from '../../ui/ViewSwitch'
 import { openNotesModal } from '../builder/BuilderModals'
@@ -119,6 +121,50 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
     toast(`已同步 ${s.zh} 的判定結果`)
   }
 
+  /** 還沒編班的學生排進剩下的名額：先看會排到哪裡，確認才寫入 */
+  const place = async () => {
+    const r = fillSeats(d.courses, d.students, d.rooms, d.term)
+    const rest = [
+      r.none.length && `${r.none.length} 位沒有同級數、同時段的名額，要加開班級或改時段`,
+      r.ungraded && `${r.ungraded} 位還沒判定級數`,
+    ].filter((x): x is string => !!x)
+    /** 一項一項顯示，英文版才翻得到 */
+    const why = rest.map((x, i) => (
+      <Fragment key={x}>
+        {i > 0 && '；'}
+        <span>{x}</span>
+      </Fragment>
+    ))
+    if (!r.added.length)
+      return alertBox('自動編班', rest.length ? <>目前沒有可以排入的學生：{why}。</> : '所有學生都已經編班。')
+    const by = new Map<string, number>()
+    for (const { course } of r.added) by.set(course.code, (by.get(course.code) ?? 0) + 1)
+    const ok = await confirmBox({
+      title: '自動編班',
+      okText: `排入 ${r.added.length} 位`,
+      msg: (
+        <>
+          {r.added.length} 位未編班的學生會依級數、編號時段和報名先後，排進還有名額的班：
+          <br />
+          <b>{[...by].map(([code, n]) => `${code}（${n} 位）`).join('、')}</b>
+          {rest.length > 0 && (
+            <>
+              <br />
+              <span className="muted">不會排入：{why}。</span>
+            </>
+          )}
+        </>
+      ),
+    })
+    if (!ok) return
+    const x = await run(
+      api.post<{ count: number; none: number; courses: Course[] }>(withTerm('/students/place', d.term)),
+    )
+    if (!x) return
+    patch.courses(x.courses)
+    toast(`已將 ${x.count} 位學生排進班級${x.none ? `，另有 ${x.none} 位沒有名額` : ''}`)
+  }
+
   const classes = [...new Set(d.list.filter((c) => c.type !== '選修').map((c) => c.code))].sort()
   return (
     <>
@@ -211,9 +257,19 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
           >
             <Icon n="syncFile" /> 一鍵同步
           </button>
-          <button className="btn sm ol" style={{ minWidth: 0 }} id="sImp" onClick={() => nav('/reports/import')}>
+          <button
+            className="btn sm ol"
+            style={{ minWidth: 0 }}
+            id="sImp"
+            onClick={() => nav('/reports/import?type=scores')}
+          >
             <Icon n="importFile" /> 匯入學生成績
           </button>
+          {d.can('admin') && (
+            <button className="btn sm ol" style={{ minWidth: 0 }} id="sPlace" onClick={place}>
+              <Icon n="seed" /> 自動編班
+            </button>
+          )}
           <button
             className="btn sm pri"
             id="sAi"

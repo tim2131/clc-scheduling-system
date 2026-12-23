@@ -87,6 +87,118 @@ describe('身分與權限', () => {
   })
 })
 
+describe('課程名稱', () => {
+  const list = async (v: Awaited<ReturnType<typeof as>>) => (await v.boot()).subjects
+  it('只有管理者能維護；同一類不能重複', async () => {
+    const t = await as('teacher')
+    await t.post('/api/subjects', { name: '新聞華語', en: '', kind: 'lang' }).expect(403)
+    const a = await as('admin')
+    const r = await a.post('/api/subjects', { name: '新聞華語', en: 'News', kind: 'elective' }).expect(201)
+    expect(r.body.subjects.at(-1)).toMatchObject({ kind: expect.any(String) })
+    expect((await list(a)).find((s) => s.name === '新聞華語')).toMatchObject({ en: 'News', active: true })
+    await a.post('/api/subjects', { name: '新聞華語', en: '', kind: 'elective' }).expect(409)
+    await a.post('/api/subjects', { name: '', en: '', kind: 'elective' }).expect(400)
+  })
+
+  it('改名時，已排的課和老師的志願一起更新', async () => {
+    const a = await as('admin')
+    const before = await a.boot()
+    const s = before.subjects.find((x) => x.name === '綜合聽讀' && x.kind === 'lang')!
+    const n = before.courses.filter((c) => c.name === '綜合聽讀' && !c.term.includes('遊學團')).length
+    const w = before.teachers.filter((t) => t.wishes?.includes('綜合聽讀')).length
+    const r = await a.patch('/api/subjects/' + s.id, { name: '綜合聽說' }).expect(200)
+    expect(r.body.moved).toEqual({ courses: n, teachers: w })
+    const after = await a.boot()
+    expect(after.courses.filter((c) => c.name === '綜合聽說')).toHaveLength(n)
+    expect(after.teachers.some((t) => t.wishes?.includes('綜合聽讀'))).toBe(false)
+    // 遊學團有自己的名單，不受影響
+    expect(after.subjects.some((x) => x.kind === 'tour' && x.name === '綜合聽讀')).toBe(true)
+  })
+
+  it('有在用的不能刪；停用後不能再排、不能再選為志願', async () => {
+    const a = await as('admin')
+    const all = await list(a)
+    const used = all.find((x) => x.name === '會話' && x.kind === 'lang')!
+    await a.del('/api/subjects/' + used.id, {}).expect(409)
+    await a.patch('/api/subjects/' + used.id, { active: false }).expect(200)
+    await a.post('/api/courses', { courses: [{ ...newCourse, type: '選修', students: [] }] }).expect(400)
+    await a.put('/api/teachers/wishes', { rows: [{ id: 'T003', wishes: ['沒有這門課'], others: [] }] }).expect(400)
+    const add = (await a.post('/api/subjects', { name: '測試用', en: '', kind: 'lang' }).expect(201)).body.subjects
+    const id = add.find((x: { name: string }) => x.name === '測試用').id
+    await a.del('/api/subjects/' + id, {}).expect(200)
+  })
+
+  it('調整順序', async () => {
+    const a = await as('admin')
+    const ids = (await list(a)).filter((s) => s.kind === 'elective').map((s) => s.id)
+    const r = await a.put('/api/subjects/order', { ids: [...ids].reverse() }).expect(200)
+    expect(
+      r.body.subjects.filter((s: { kind: string }) => s.kind === 'elective').map((s: { id: string }) => s.id),
+    ).toEqual([...ids].reverse())
+    await a.put('/api/subjects/order', { ids: ids.slice(1) }).expect(409)
+  })
+
+  it('匯入開課總表：新名稱加進清單，有時間的列建立成草稿', async () => {
+    const a = await as('admin')
+    const plan = { level: 'B', days: [1, 2, 3, 4, 5], start: 15, dur: 2, teacher: null, room: '301', cap: 13 }
+    const rows = [
+      { name: '綜合聽讀', type: '小班', plan },
+      { name: '語法練習', type: '小班', plan: { ...plan, start: 8 } },
+      { name: '華語歌謠', type: '選修', plan: null },
+    ]
+    const r = await a.post('/api/import/courses' + q(T), { rows }).expect(201)
+    const names = r.body.subjects.map((s: { name: string }) => s.name)
+    expect(names).toEqual(expect.arrayContaining(['語法練習', '華語歌謠']))
+    const made = (r.body.courses as Course[]).filter((c) => c.status === '草稿' && c.name === '語法練習')
+    expect(made).toMatchObject([{ term: T, level: 'B', teacher: '', students: [], days: [1, 2, 3, 4, 5] }])
+    await a
+      .post('/api/import/courses' + q(T), { rows: [{ name: '會話', type: '小班', plan: { ...plan, room: '999' } }] })
+      .expect(400)
+  })
+})
+
+describe('續讀調查', () => {
+  it('匯入舊生的續讀意願和時段志願序，發佈後照志願排', async () => {
+    const a = await as('admin')
+    const b = await a.boot()
+    const inClass = (code: string) => b.courses.find((c) => c.term === T && c.code === code)!
+    const s = b.students.find((x) => x.type === 'cont' && inClass('A1-1').students.includes(x.id))!
+    const rows = [{ id: s.id, renew: '確定續讀', prefs: ['3', '1'] }]
+    const r = await a.post('/api/import/renew' + q(T), { rows }).expect(201)
+    const now = (r.body.students as Student[]).find((x) => x.id === s.id)!
+    expect(now).toMatchObject({ renew: '確定續讀', prefs: ['3', '1'], zh: s.zh, level: s.level })
+    expect(r.body.students).toHaveLength(b.students.length)
+    await a.post('/api/nextterm/publish', { scope: 'students' }).expect(200)
+    const next = await a.boot(NX)
+    const cls = next.courses.find((c) => c.term === NX && c.students.includes(s.id))
+    if (cls) expect(['3', '1']).toContain(String(cls.slot))
+    expect(next.students.find((x) => x.id === s.id)).toMatchObject({ level: 'B', prefs: [], renew: '未回覆' })
+  })
+  it('學號不在本季、志願重複、檔案重複都擋下', async () => {
+    const a = await as('admin')
+    const post = (rows: object[]) => a.post('/api/import/renew' + q(T), { rows })
+    await post([{ id: 'S1159999', renew: '確定續讀', prefs: [] }]).expect(404)
+    await post([{ id: 'S1150201', renew: '確定續讀', prefs: ['1', '1'] }]).expect(400)
+    const one = { id: 'S1150201', renew: '不續讀', prefs: [] }
+    await post([one, one]).expect(409)
+  })
+  it('舊生用新生名單匯入時，提示改用續讀調查', async () => {
+    const a = await as('admin')
+    const row = { id: 'S1150201', zh: '甲', en: 'A', nat: '日本', code: '1', special: '自費生', level: '—' }
+    const r = await a.post('/api/import/students' + q(T), { rows: [row] }).expect(409)
+    expect(JSON.stringify(r.body)).toContain('續讀調查結果')
+  })
+  it('自動編班：新生判定級數後排進剩下的名額', async () => {
+    const a = await as('admin')
+    const row = { id: 'S1159001', zh: '新同學', en: 'New', nat: '日本', code: '1', special: '自費生', level: 'A' }
+    await a.post('/api/import/students' + q(T), { rows: [row] }).expect(201)
+    const r = await a.post('/api/students/place' + q(T)).expect(200)
+    expect(r.body.count).toBeGreaterThan(0)
+    const again = await a.post('/api/students/place' + q(T)).expect(200)
+    expect(again.body.count).toBe(0)
+  })
+})
+
 describe('開課志願', () => {
   it('第一到第五志願只能選課程名稱、不能重複；其他志願可自填', async () => {
     const t = await as('teacher')

@@ -9,7 +9,9 @@ import {
   TOUR_SLOT_CODES,
   TOUR_SLOTS,
   WISH_NAMES,
+  type CourseType,
   type Program,
+  type SubjectKind,
 } from './constants'
 import type { Conflict, Course, ForcedSlot, Repeat, Room, Settings, Student, Teacher, Term } from './types'
 
@@ -273,6 +275,10 @@ export const canTeach = (t: Pick<Teacher, 'lv'>, level: string) =>
   level === '—' || level === NO_LEVEL || t.lv.includes(level)
 
 /** 志願名次：0–4 為第一到第五志願；其他志願 5；沒選 null；無回應 undefined */
+/** 這種課要從哪一類的課程名稱選 */
+export const subjectKind = (type: CourseType, program: Program): SubjectKind =>
+  type === '選修' ? 'elective' : program === 'tour' ? 'tour' : 'lang'
+
 export function wishRank(t: Pick<Teacher, 'wishes' | 'others'>, subject: string): number | null | undefined {
   if (!t.wishes) return undefined
   const i = t.wishes.indexOf(subject)
@@ -444,7 +450,16 @@ export type NextTermScope = 'structure' | 'teacher' | 'students'
 export type StudentPlanStatus = '自動分配' | '待確認續讀' | '不續讀' | '建議重新分級' | '待確認' | '送智慧分班'
 export interface NextTermPlan {
   map: { src: Course; code: string; level: string; teacher: string | null }[]
-  stu: { s: Student; to: string; st: StudentPlanStatus; why: string; srcId: string | null }[]
+  /** full：志願時段都額滿或沒有開班，還沒排進班級；rank：排到第幾志願時段（0 = 沒有填志願序） */
+  stu: {
+    s: Student
+    to: string
+    st: StudentPlanStatus
+    why: string
+    srcId: string | null
+    full: boolean
+    rank: number
+  }[]
   /** 來源課程 id → 編入的學生；放不下的留在 wait（未編班） */
   seats: Record<string, string[]>
   wait: string[]
@@ -471,6 +486,8 @@ export function planNextTerm(courses: Course[], students: Student[], term: strin
     level: nextLevel(c.level),
     teacher: scope === 'structure' ? null : c.teacher || null,
   }))
+  /** 填了時段志願序的學生 → 依序想去的班別代碼 */
+  const want = new Map<string, string[]>()
   const stu = students
     .filter((s) => s.active)
     .map((s): NextTermPlan['stu'][number] => {
@@ -479,14 +496,19 @@ export function planNextTerm(courses: Course[], students: Student[], term: strin
       let to: string
       let st: StudentPlanStatus
       let why: string
-      if (s.type === 'cont') {
+      // 續讀調查填的時段志願序；手動改過班別就不看
+      let prefs = s.prefs
+      let base = nextLevel(s.level)
+      // 本季新生交了續讀調查，下一季就是舊生
+      if (s.type === 'cont' || (s.type === 'new' && own && s.renew !== '—')) {
         to = own ? nextCode(own) : nextLevel(s.level) + s.code
-        if (s.renew === '確定續讀') [st, why] = ['自動分配', `確定續讀・${up}（保留原時段）`]
+        if (s.renew === '確定續讀') [st, why] = ['自動分配', `確定續讀・${up}${prefs.length ? '' : '（保留原時段）'}`]
         else if (s.renew === '未回覆') [st, why] = ['待確認續讀', '尚未回覆是否續讀，確認後才自動分配']
         else [st, to, why] = ['不續讀', '—', '學生表示不續讀']
       } else if (s.type === 'ret') {
         const re = regradeGap && s.gap >= 2
-        to = (re ? s.level : nextLevel(s.level)) + s.code
+        if (re) base = s.level
+        to = base + s.code
         st = re ? '建議重新分級' : '待確認'
         why = `最近 ${s.hist[0]?.[0] ?? '—'} ${levelName(s.level)}，空 ${s.gap} 季${re ? '，暫不升級' : '，升一級'}`
       } else if (own) {
@@ -494,6 +516,13 @@ export function planNextTerm(courses: Course[], students: Student[], term: strin
         st = '待確認續讀'
         why = `本季新生已編入 ${own.code}，續讀確認後升 ${levelName(nextLevel(own.level))}`
       } else [to, st, why] = ['—', '送智慧分班', '新生尚未分級，依分級測驗判定']
+      if (to === '—') prefs = []
+      // 第一志願就是原本的時段時，優先留在原班
+      const at = (code: string) =>
+        own && own.level === s.level && String(own.slot) === code && nextLevel(own.level) === base
+          ? nextCode(own)
+          : base + code
+      if (prefs.length) to = at(prefs[0]!)
       if (!autoAssign && st === '自動分配') st = '待確認'
       if (to !== '—' && ok.has(s.id)) {
         st = '自動分配'
@@ -502,30 +531,84 @@ export function planNextTerm(courses: Course[], students: Student[], term: strin
       const moved = studentTo[s.id]
       if (to !== '—' && moved && moved !== to) {
         to = moved
+        prefs = []
         why += '・手動調整'
       }
-      return { s, to, st, why, srcId: own && nextCode(own) === to ? own.id : null }
+      if (prefs.length) want.set(s.id, prefs.map(at))
+      return { s, to, st, why, srcId: own && nextCode(own) === to ? own.id : null, full: false, rank: 0 }
     })
   const plan: NextTermPlan = { map, stu, seats: Object.fromEntries(map.map((m) => [m.src.id, []])), wait: [] }
   if (scope !== 'students') return plan
-  // 原班學生帶到對應的新班；其餘排進同代碼中人數最少的班；滿了就留在未編班
   const cap = new Map(map.map((m) => [m.src.id, Math.min(m.src.cap, o.roomCap?.(m.src.id) ?? Infinity)]))
   const free = (id: string) => plan.seats[id]!.length < cap.get(id)!
+  /** 這個代碼裡還有名額、人數最少的班；A1 會看 A1-1、A1-2…，A1-2 只看那一班 */
+  const pick = (code: string) =>
+    map
+      .filter((m) => (code.includes('-') ? m.code === code : m.code.split('-')[0] === code) && free(m.src.id))
+      .sort((a, b) => plan.seats[a.src.id]!.length - plan.seats[b.src.id]!.length)[0]
   const auto = stu.filter((x) => x.st === '自動分配')
+  const full = (x: (typeof stu)[number]) => {
+    x.full = true
+    plan.wait.push(x.s.id)
+  }
+
+  // 1. 先排第一志願（沒填志願序的就是原本的時段）：原班學生直接帶到對應的新班
+  const later = new Set<(typeof stu)[number]>()
   for (const x of auto) {
     if (!x.srcId) continue
-    if (free(x.srcId)) plan.seats[x.srcId]!.push(x.s.id)
-    else plan.wait.push(x.s.id)
+    if (free(x.srcId)) {
+      plan.seats[x.srcId]!.push(x.s.id)
+      if (want.has(x.s.id)) x.rank = 1
+    } else if (want.has(x.s.id)) later.add(x)
+    else full(x)
   }
-  for (const x of auto) {
-    if (x.srcId) continue
-    const m = map
-      .filter((m) => (x.to.includes('-') ? m.code === x.to : m.code.split('-')[0] === x.to) && free(m.src.id))
-      .sort((a, b) => plan.seats[a.src.id]!.length - plan.seats[b.src.id]!.length)[0]
-    if (m) plan.seats[m.src.id]!.push(x.s.id)
-    else plan.wait.push(x.s.id)
-  }
+  // 2. 其餘依志願序一輪一輪排：所有人的第一志願排完，才排第二志願；同一輪依報名時間先後
+  const rest = auto
+    .filter((x) => !x.srcId || later.has(x))
+    .sort((a, b) => Number(want.has(b.s.id)) - Number(want.has(a.s.id)) || a.s.enroll.localeCompare(b.s.enroll))
+  const done = new Set<string>()
+  for (let round = 0; round < 4; round++)
+    for (const x of rest) {
+      const codes = want.get(x.s.id) ?? [x.to]
+      const code = codes[round]
+      if (!code || done.has(x.s.id)) continue
+      // 原班額滿時，同時段的其他班也可以
+      const m = pick(code) ?? (want.has(x.s.id) ? pick(code.split('-')[0]!) : undefined)
+      if (!m) continue
+      plan.seats[m.src.id]!.push(x.s.id)
+      done.add(x.s.id)
+      if (!want.has(x.s.id)) continue
+      x.to = m.code
+      x.rank = round + 1
+      if (round) x.why += `・前 ${round} 個志願額滿或沒有開班`
+    }
+  for (const x of rest) if (!done.has(x.s.id)) full(x)
   return plan
+}
+
+/**
+ * 把還沒編班的學生排進剩下的名額：同級數、同編號時段、已經開的小班課程，依報名時間先後，選人數最少的班。
+ * 舊生先照志願排完，新生分批匯入後再用這個補進去。
+ */
+export function fillSeats(courses: Course[], students: Student[], rooms: Pick<Room, 'id' | 'cap'>[], term: string) {
+  const open = courses.filter((c) => c.term === term && c.type !== '選修')
+  const placed = new Set(open.flatMap((c) => c.students))
+  const seats = new Map(open.map((c) => [c.id, [...c.students]]))
+  const cap = (c: Course) => Math.min(c.cap, rooms.find((r) => r.id === c.room)?.cap ?? Infinity)
+  const added: { course: Course; student: Student }[] = []
+  const none: Student[] = []
+  const ready = students.filter((s) => s.active && !placed.has(s.id) && s.level !== '—')
+  for (const s of [...ready].sort((a, b) => a.enroll.localeCompare(b.enroll))) {
+    const c = open
+      .filter((c) => c.level === s.level && prefFits(s.code, c.start) && seats.get(c.id)!.length < cap(c))
+      .filter((c) => forcedOk(s.forced, c.start))
+      .sort((a, b) => seats.get(a.id)!.length - seats.get(b.id)!.length)[0]
+    if (c) {
+      seats.get(c.id)!.push(s.id)
+      added.push({ course: c, student: s })
+    } else none.push(s)
+  }
+  return { added, none, ungraded: students.filter((s) => s.active && !placed.has(s.id) && s.level === '—').length }
 }
 
 /**

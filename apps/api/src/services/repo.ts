@@ -7,6 +7,7 @@ import {
   type Room,
   type Settings,
   type Student,
+  type Subject,
   type Teacher,
   type Term,
 } from '@sched/shared'
@@ -81,6 +82,7 @@ export const toStudent = (r: Row): Student => ({
   judgeAt: minute(r.judged_at),
   judgeWhy: r.judge_reason as string,
   renew: r.renew as string,
+  prefs: json(r.prefs, []),
 })
 
 export const toTerm = (r: Row): Term => ({
@@ -107,11 +109,22 @@ export async function pickTerm(db: Db, sbx: string, raw: unknown) {
 export async function loadRooms(db: Db, sbx: string) {
   return (await q(db, 'SELECT * FROM rooms WHERE sandbox_id = ? ORDER BY id', [sbx])).map(toRoom)
 }
+/** 課程名稱清單（含停用的），依管理者排的順序 */
+export async function loadSubjects(db: Db, sbx: string): Promise<Subject[]> {
+  const rows = await q(db, 'SELECT * FROM subjects WHERE sandbox_id = ? ORDER BY kind, position, id', [sbx])
+  return rows.map((r) => ({
+    id: r.id as string,
+    name: r.name as string,
+    en: r.name_en as string,
+    kind: r.kind as Subject['kind'],
+    active: !!r.active,
+  }))
+}
 export async function loadTeachers(db: Db, sbx: string) {
   return (await q(db, 'SELECT * FROM teachers WHERE sandbox_id = ? ORDER BY id', [sbx])).map(toTeacher)
 }
 const STUDENT_SELECT = `SELECT s.*, e.term_id, e.level, e.slot_code, e.type, e.gap, e.forced, e.tests, e.hours, e.attendance,
-    e.suggested, e.judge, e.judged_by, e.judged_at, e.judge_reason, e.renew
+    e.suggested, e.judge, e.judged_by, e.judged_at, e.judge_reason, e.renew, e.prefs
   FROM enrollments e JOIN students s ON s.sandbox_id = e.sandbox_id AND s.id = e.student_id`
 
 /** 某一季報名的學生 */
@@ -212,7 +225,7 @@ export async function loadSettings(db: Db, sbx: string): Promise<Settings> {
 /** 產生下一個流水號，例如 C020、T013、S1150401 */
 export async function nextId(
   db: Db,
-  table: 'courses' | 'teachers' | 'students',
+  table: 'courses' | 'teachers' | 'students' | 'subjects',
   sbx: string,
   prefix: string,
   width: number,

@@ -122,6 +122,86 @@
       "st": "維護中"
     }
   ],
+  "subjects": [
+    {
+      "id": "N001",
+      "name": "綜合聽讀",
+      "en": "Integrated Skills",
+      "kind": "lang"
+    },
+    {
+      "id": "N002",
+      "name": "閱讀寫作",
+      "en": "Reading & Writing",
+      "kind": "lang"
+    },
+    {
+      "id": "N003",
+      "name": "會話",
+      "en": "Conversation",
+      "kind": "lang"
+    },
+    {
+      "id": "N004",
+      "name": "發音",
+      "en": "Pronunciation",
+      "kind": "lang"
+    },
+    {
+      "id": "N005",
+      "name": "生活詞語",
+      "en": "Daily Vocabulary",
+      "kind": "lang"
+    },
+    {
+      "id": "N006",
+      "name": "書法與文化",
+      "en": "Calligraphy & Culture",
+      "kind": "elective"
+    },
+    {
+      "id": "N007",
+      "name": "商用華語",
+      "en": "Business Chinese",
+      "kind": "elective"
+    },
+    {
+      "id": "N008",
+      "name": "華語影視賞析",
+      "en": "Chinese Film & TV",
+      "kind": "elective"
+    },
+    {
+      "id": "N009",
+      "name": "台語入門",
+      "en": "Intro to Taiwanese",
+      "kind": "elective"
+    },
+    {
+      "id": "N010",
+      "name": "生活華語",
+      "en": "Everyday Chinese",
+      "kind": "tour"
+    },
+    {
+      "id": "N011",
+      "name": "綜合聽讀",
+      "en": "Integrated Skills",
+      "kind": "tour"
+    },
+    {
+      "id": "N012",
+      "name": "會話",
+      "en": "Conversation",
+      "kind": "tour"
+    },
+    {
+      "id": "N013",
+      "name": "文化體驗",
+      "en": "Culture Workshop",
+      "kind": "tour"
+    }
+  ],
   "teachers": [
     {
       "id": "T001",

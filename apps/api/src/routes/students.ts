@@ -1,6 +1,7 @@
 // 學生：基本資料在 students，每一季的級數、時段、判定紀錄在 enrollments
 import { Router } from 'express'
 import {
+  fillSeats,
   judgeSchema,
   judgeUndoSchema,
   levelName,
@@ -15,7 +16,8 @@ import { localNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
 import { notify } from '../services/notices'
-import { loadStudent, loadStudents, pickTerm } from '../services/repo'
+import { setStudents } from '../services/courses'
+import { loadCourses, loadRooms, loadStudent, loadStudents, pickTerm } from '../services/repo'
 import { insertStudent } from '../services/students'
 
 /** 欄位 → [資料表, 欄位名, 是否為 JSON] */
@@ -30,6 +32,7 @@ const COLS: Record<string, ['students' | 'enrollments', string, boolean]> = {
   code: ['enrollments', 'slot_code', false],
   forced: ['enrollments', 'forced', true],
   renew: ['enrollments', 'renew', false],
+  prefs: ['enrollments', 'prefs', true],
 }
 
 export const studentsRouter = Router()
@@ -76,6 +79,29 @@ studentsRouter.patch('/:id', adminOnly, async (req, res) => {
   const what = v.active === false ? '停用學生' : v.active === true && keys.length === 1 ? '啟用學生' : '修改學生資料'
   await audit(req, '修改', `${what}：${s.zh}`)
   res.json({ student: s })
+})
+
+/** 自動編班：把已判定級數、還沒編班的學生排進剩下的名額（新生分批匯入後使用） */
+studentsRouter.post('/place', adminOnly, async (req, res) => {
+  const sbx = req.sandbox!.id
+  const term = await pickTerm(pool, sbx, req.query.term)
+  if (term.program === 'tour') throw badRequest('遊學團以團為單位排課，不用自動編班')
+  const out = await tx(async (conn) => {
+    const [courses, students, rooms] = [
+      await loadCourses(conn, sbx),
+      await loadStudents(conn, sbx, term.id),
+      await loadRooms(conn, sbx),
+    ]
+    const r = fillSeats(courses, students, rooms, term.id)
+    const by = new Map<string, string[]>()
+    for (const { course, student } of r.added) by.set(course.id, [...(by.get(course.id) ?? []), student.id])
+    for (const [id, add] of by)
+      await setStudents(conn, sbx, id, [...courses.find((c) => c.id === id)!.students, ...add])
+    if (r.added.length)
+      await audit(req, '排課異動', `自動編班：${r.added.length} 位學生排進 ${by.size} 個班・${term.id}`, conn)
+    return { count: r.added.length, none: r.none.length, ungraded: r.ungraded }
+  })
+  res.json({ ...out, courses: await loadCourses(pool, sbx) })
 })
 
 /** 判定級數（單筆、批次、套用系統建議共用）；和系統建議不同時必須填原因 */

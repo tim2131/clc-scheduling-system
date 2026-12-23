@@ -26,6 +26,7 @@ import { roomsRouter } from './routes/rooms'
 import { requestsRouter } from './routes/requests'
 import { studentRouter } from './routes/student'
 import { studentsRouter } from './routes/students'
+import { subjectsRouter } from './routes/subjects'
 import { teachersRouter } from './routes/teachers'
 import { termsRouter } from './routes/terms'
 
@@ -106,6 +107,7 @@ export function createApp() {
   authed.use('/courses', coursesRouter)
   authed.use('/students', studentsRouter)
   authed.use('/rooms', roomsRouter)
+  authed.use('/subjects', subjectsRouter)
   authed.use('/nextterm', nextTermRouter)
   authed.use('/terms', termsRouter)
   authed.use('/ignored', ignoredRouter)

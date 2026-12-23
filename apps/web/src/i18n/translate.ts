@@ -3,6 +3,7 @@
 //   "已排入 {0} 老師": "{0} assigned"               {0}、{1} 是變數，會各自再翻譯
 //   "衝堂 {0} 筆": "{0} conflict{0|s}"              {0|s}：數字不是 1 的時候加 s
 import EN from './en.json'
+import { names } from './index'
 import { formatDay, formatInline } from './format'
 import { initial, romanize } from './names'
 
@@ -57,7 +58,7 @@ const PUNCT: Record<string, string> = {
 }
 const WORDS = Object.keys(TEXT).filter((k) => !k.includes('{'))
 const LONGEST = Math.max(...WORDS.map((k) => k.length))
-const known = (s: string) => (Object.hasOwn(TEXT, s) ? TEXT[s]!.trim() : undefined)
+const known = (s: string) => (Object.hasOwn(names, s) ? names[s] : Object.hasOwn(TEXT, s) ? TEXT[s]!.trim() : undefined)
 
 function compose(s: string): string | null {
   if (s.length > 200) return null
@@ -100,10 +101,16 @@ const ZH_ALL = new RegExp(ZH, 'g')
 /** 沒有中文字，只剩全形標點：換成英文標點 */
 const punct = (s: string) => (ZH.test(s) ? s.replace(ZH_ALL, (x) => PUNCT[x] ?? x).replace(/ {2,}/g, ' ') : s)
 const cache = new Map<string, string | null>()
+let from = names
 /** 翻不出來（使用者自己打的內容）回傳 null */
 export function translate(s: string): string | null {
   const v = s.trim()
   if (!CJK.test(v)) return punct(s)
+  // 課程名稱改過（換了一份名單）就重新翻譯
+  if (from !== names) {
+    cache.clear()
+    from = names
+  }
   let r = cache.get(v)
   if (r === undefined) {
     r = find(v)
@@ -115,6 +122,7 @@ export function translate(s: string): string | null {
   return s.slice(0, at) + r + s.slice(at + v.length)
 }
 function find(v: string): string | null {
+  if (Object.hasOwn(names, v)) return names[v]!
   if (Object.hasOwn(TEXT, v)) return TEXT[v]!
   const small = initial(v) || formatDay(v) || romanize(v)
   if (small) return small

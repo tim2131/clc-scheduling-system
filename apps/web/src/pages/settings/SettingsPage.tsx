@@ -25,9 +25,16 @@ import { FormBody } from '../../ui/FormBody'
 import { closeModal, confirmBox, openModal, toast } from '../../ui/store'
 import { Tabs } from '../../ui/Tabs'
 import { FieldError, Options, usePager } from '../common'
+import { SubjectsTab } from './SubjectsTab'
 
 const TABS = [
   ['acct', '帳號與權限'],
+  [
+    'subj',
+    <span key="subj" data-en="Course names">
+      課程名稱
+    </span>,
+  ],
   ['terms', '季別行事曆'],
   ['rule', '排課規則'],
   ['sec', '密碼與安全'],
@@ -231,6 +238,7 @@ const PERMS = [
   ['志願序收集、設定截止日', 1, 0, 0],
   ['判定、批次修改學生級數', 1, 0, 1],
   ['建立帳號與指定身分', 1, 0, 0],
+  ['維護課程名稱、匯入開課總表', 1, 0, 0],
   ['系統設定、系統日誌', 1, 0, 0],
   ['報表匯出匯入', 1, 0, 0],
 ] as const
@@ -811,6 +819,7 @@ export default function SettingsPage() {
       <h2>[系統設定]</h2>
       <Tabs label="系統設定" value={t} onPick={(k) => nav('/settings/' + k)} items={TABS} />
       {t === 'acct' && <AccountsTab />}
+      {t === 'subj' && <SubjectsTab />}
       {t === 'terms' && <TermsTab />}
       {t === 'rule' && <RuleTab />}
       {t === 'sec' && <SecurityTab />}
