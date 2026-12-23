@@ -521,6 +521,10 @@ html.dz #main .wktog input[type='checkbox']::after {
 html.dz #main .wktog input[type='checkbox']:checked::after {
   transform: translateX(20px);
 }
+/* 班別代碼旁邊的標籤 */
+.lnk + .chip {
+  margin-left: 6px;
+}
 /* 行事曆工具列：左邊切換日期、右邊新增／列印／匯出，提示放在下一行 */
 .gnav > .gacts {
   display: flex;
@@ -576,6 +580,10 @@ html.dz #main .wktog input[type='checkbox']:checked::after {
     justify-content: center;
     font-size: 17px;
     white-space: nowrap;
+  }
+  /* 列表檢視沒有換日期的箭頭：標題自己一排，按鈕才有空間 */
+  .gnav > .grange:first-child {
+    flex-basis: 100%;
   }
   .gnav > .gar.nx {
     order: 3;
