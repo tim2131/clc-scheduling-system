@@ -22,6 +22,7 @@ function GEvent({ c, k, n, drag, d }: { c: Course; k: number; n: number; drag: b
       tabIndex={0}
       role="button"
       aria-label={`${c.code} ${c.name} ${timeRange(c)}`}
+      title={`${c.code} ${c.name} ${timeRange(c)}`}
     >
       {over && (
         <i className="ocb" title="超過教室容納">
@@ -29,7 +30,7 @@ function GEvent({ c, k, n, drag, d }: { c: Course; k: number; n: number; drag: b
         </i>
       )}
       <div className="g1">
-        <b>{c.code}</b>
+        <b data-en={c.type === '選修' ? 'Elec.' : undefined}>{c.code}</b>
         <span>{c.name}</span>
       </div>
       <div className="g2">{timeRange(c)}</div>
@@ -38,7 +39,7 @@ function GEvent({ c, k, n, drag, d }: { c: Course; k: number; n: number; drag: b
         <i>・</i>
         <span>{d.tName(c.teacher)}</span>
       </div>
-      <div className="g4">
+      <div className="g4" data-en={c.type === '選修' ? 'Open' : undefined}>
         {c.type === '選修' ? (
           '選課中'
         ) : (

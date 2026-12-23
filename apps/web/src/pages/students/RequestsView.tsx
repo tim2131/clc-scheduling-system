@@ -179,7 +179,7 @@ export function RequestsView() {
                 <td className="small">
                   <b>{slotText(r.want)}</b>
                 </td>
-                <td className="small" style={{ maxWidth: 260 }}>
+                <td className="small wrap" style={{ maxWidth: 260 }}>
                   {r.reason}
                 </td>
                 <td>

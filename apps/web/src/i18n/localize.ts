@@ -28,6 +28,12 @@ function children(c: unknown): unknown {
   return out
 }
 
+/** 使用者正在打字的欄位，內容和狀態一致 */
+const typing = (value: string) => {
+  const el = document.activeElement
+  return el instanceof HTMLInputElement && el.value === value
+}
+
 export function localize(type: unknown, props: Props): Props {
   if (!isEnglish()) return props
   let p = props
@@ -47,8 +53,8 @@ export function localize(type: unknown, props: Props): Props {
   }
   // <optgroup label>；元件自己的 label 屬性不換，最後放進 HTML 時才換
   if (type === 'optgroup' && typeof props.label === 'string') set('label', tr(props.label))
-  // 唯讀欄位只是顯示用，內容也要換
-  if (type === 'input' && props.readOnly && typeof props.value === 'string' && CJK.test(props.value))
+  // 欄位裡的資料也顯示英文。只換畫面：沒改就儲存，資料庫裡還是原本的中文；正在輸入的那一格不動
+  if (type === 'input' && typeof props.value === 'string' && CJK.test(props.value) && !typing(props.value))
     set('value', tr(props.value))
   return p
 }

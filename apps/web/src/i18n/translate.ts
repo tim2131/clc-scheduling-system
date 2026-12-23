@@ -32,7 +32,7 @@ function fill(out: string, slots: string[], values: string[]) {
     .replace(/\{(\d+)\|(\w+)\}/g, (_, n, end) => (at(n).trim() === '1' ? '' : end))
     .replace(/\{(\d+)\}/g, (_, n) => {
       const v = at(n)
-      return CJK.test(v) ? (translate(v) ?? v) : v
+      return ZH.test(v) ? (translate(v) ?? v) : v
     })
 }
 
@@ -97,11 +97,13 @@ function compose(s: string): string | null {
 }
 
 const ZH_ALL = new RegExp(ZH, 'g')
+/** 沒有中文字，只剩全形標點：換成英文標點 */
+const punct = (s: string) => (ZH.test(s) ? s.replace(ZH_ALL, (x) => PUNCT[x] ?? x).replace(/ {2,}/g, ' ') : s)
 const cache = new Map<string, string | null>()
 /** 翻不出來（使用者自己打的內容）回傳 null */
 export function translate(s: string): string | null {
   const v = s.trim()
-  if (!CJK.test(v)) return ZH.test(s) ? s.replace(ZH_ALL, (x) => PUNCT[x] ?? x).replace(/ {2,}/g, ' ') : s
+  if (!CJK.test(v)) return punct(s)
   let r = cache.get(v)
   if (r === undefined) {
     r = find(v)
@@ -117,7 +119,7 @@ function find(v: string): string | null {
   const small = initial(v) || formatDay(v) || romanize(v)
   if (small) return small
   const plain = formatInline(v)
-  if (!CJK.test(plain)) return plain
+  if (!CJK.test(plain)) return punct(plain)
   // 句型的固定文字太少時（例如「{0} 人」）很容易誤判：變數也要全部翻得出來才算
   for (const p of PATTERNS) {
     const m = v.match(p.re)

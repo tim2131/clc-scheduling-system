@@ -189,3 +189,114 @@ html.dz .kpi small span {
 html:lang(en) .tl2.hours {
   grid-template-columns: 112px minmax(0, 1fr) 48px 78px;
 }
+
+/* ---------- 文字放不下的時候 ----------
+   在字與字之間換行，容器跟著變高；不切字、不蓋到旁邊的內容 */
+.chip {
+  height: auto !important;
+  min-height: 24px;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.chip > .i,
+.chip > svg {
+  flex: none;
+}
+.steps div {
+  white-space: normal;
+}
+/* 表格裡的理由等長句 */
+.tbl td.wrap {
+  white-space: normal;
+  min-width: 150px;
+}
+/* ---------- 英文介面（英文比中文長） ---------- */
+/* 學生卡片：身分標籤改放在姓名上方，姓名不會被蓋住 */
+html:lang(en) .scard .ty {
+  position: static;
+  display: block;
+  width: fit-content;
+  margin-bottom: 5px;
+}
+html:lang(en) .scard .sn {
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding-right: 0;
+}
+html:lang(en) .scard .sn b,
+html:lang(en) .scard .sn span {
+  white-space: normal;
+  padding-right: 0 !important;
+}
+/* 欄名：內容各半，兩邊都可以換行 */
+html:lang(en) .stu .kv {
+  grid-template-columns: fit-content(54%) minmax(0, 1fr);
+}
+html:lang(en) .stu .kv .pill,
+html:lang(en) .stu .kv .lv {
+  max-width: 100%;
+}
+/* 行事曆：格子很窄時課名放不下整個單字，只留班級、教室、老師、人數；滑過或點開看完整內容 */
+html:lang(en) .gev .g3 {
+  white-space: normal;
+}
+html:lang(en) .gev .g1 {
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+html:lang(en) .gev .g1 span {
+  white-space: normal;
+}
+html:lang(en) .gev .g3 span {
+  white-space: normal;
+  overflow: visible;
+}
+@container (max-width: 100px) {
+  html:lang(en) .gev.par .g1 span {
+    display: none;
+  }
+}
+@container (max-width: 70px) {
+  html:lang(en) .gev .g1 span {
+    display: none;
+  }
+  /* 一小時的課格子矮：只留代號和教室 */
+  html:lang(en) .gev.sh .g1 b {
+    display: block;
+  }
+  .gev.sh .g3 span:last-child {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  html:lang(en) .fpanel .fld > label {
+    white-space: normal;
+  }
+  html:lang(en) .fpanel .grid4 {
+    align-items: end;
+  }
+  html:lang(en) .lvpick label {
+    gap: 5px;
+    padding: 0 4px;
+    font-size: 14px;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1500px) {
+  html:lang(en) .lvpick {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (max-width: 380px) {
+  html:lang(en) .lvpick {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* 沒課的週末欄很窄，午休字樣放不下就不顯示（底紋還在） */
+.glunch {
+  container-type: inline-size;
+}
+@container (max-width: 44px) {
+  .glunch span {
+    display: none;
+  }
+}

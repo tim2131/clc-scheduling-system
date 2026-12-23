@@ -1,6 +1,7 @@
 // 行事曆拖曳：上下拖換時段（自動對齊）、拖下緣改時數；一週上好幾天的課每天一起改。滑鼠和觸控都可用
 import { useEffect, type RefObject } from 'react'
 import { daysName, hs, moveConflicts, slotOf, slotsOf, type Course } from '@sched/shared'
+import { tr } from '../../i18n'
 import type { Data } from '../../state/data'
 import { GC, zoomOf } from './calendarUtil'
 
@@ -106,9 +107,9 @@ export function useCalendarDrag(
         const bad = moveConflicts(c, t, d.courses, d.terms).length > 0
         ghost.classList.toggle('bad', bad)
         const b = ghost.querySelector('.g1 b')
-        if (b) b.textContent = c.type === '選修' ? '選修' : c.level + slotOf(start)
+        if (b) b.textContent = c.type === '選修' ? tr('選修') : c.level + slotOf(start)
         const label = ghost.querySelector('.g2')
-        if (label) label.textContent = `${daysName(days)} ${hs(start)}–${hs(start + c.dur)}${bad ? '・會衝堂' : ''}`
+        if (label) label.textContent = tr(`${daysName(days)} ${hs(start)}–${hs(start + c.dur)}${bad ? '・會衝堂' : ''}`)
       }
       const up = (u: PointerEvent) => {
         off()
