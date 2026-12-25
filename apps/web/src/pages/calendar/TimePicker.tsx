@@ -107,8 +107,10 @@ function Body({ c, onMove }: { c: Course; onMove: OnMove }) {
                   )}
                   {hit && hit.room.length > 0 && (
                     <span>
-                      <Icon n={spare ? 'swap' : 'warn'} /> {c.room} 有 {codesOf(hit.room)}
-                      {spare && `，改用 ${spare.name}`}
+                      <Icon n={spare ? 'swap' : 'warn'} />{' '}
+                      {spare
+                        ? `${c.room} 有 ${codesOf(hit.room)}，改用 ${spare.name}`
+                        : `${c.room} 有 ${codesOf(hit.room)}`}
                     </span>
                   )}
                   {off > 0 && <small>{off} 位學生填的時段不同</small>}

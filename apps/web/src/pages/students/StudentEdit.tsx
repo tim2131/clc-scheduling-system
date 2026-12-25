@@ -392,7 +392,7 @@ function StudentForm({ id }: { id: string }) {
                     <tr key={i}>
                       <td>{h[0]}</td>
                       <td>{h[1]}級</td>
-                      <td>{i === 0 && s.type === 'ret' ? '之後空 ' + s.gap + ' 季' : ''}</td>
+                      <td>{i === 0 && s.type === 'ret' ? `之後空 ${s.gap} 季` : ''}</td>
                     </tr>
                   ))
                 ) : (

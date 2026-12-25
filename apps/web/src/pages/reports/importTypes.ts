@@ -14,6 +14,7 @@ import {
   type ImportKind,
   type ImportRow,
 } from '@sched/shared'
+import { tr } from '../../i18n'
 import type { Cell } from '../../lib/export'
 import type { Data } from '../../state/data'
 
@@ -482,6 +483,7 @@ const courses: ImportType<'courses'> = {
             ),
           )
           .filter((x, i, a) => a.indexOf(x) === i)
+          .map(tr)
           .join('、')
         const text = hasPlan(r.v)
           ? isNew

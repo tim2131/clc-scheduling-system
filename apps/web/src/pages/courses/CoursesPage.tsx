@@ -193,7 +193,7 @@ export default function CoursesPage() {
     if (!r) return
     patch.courses(r.courses)
     setSel(new Set([...sel].filter((x) => !ids.includes(x))))
-    toast('已刪除 ' + list.length + ' 門課程')
+    toast(`已刪除 ${list.length} 門課程`)
   }
 
   const runBatch = async () => {

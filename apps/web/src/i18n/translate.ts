@@ -69,7 +69,7 @@ function compose(s: string): string | null {
     const put = (len: number, text: string, cost: number, word: boolean) => {
       const rest = best[i + len]
       if (!rest || (best[i] && best[i]!.cost <= cost + rest.cost)) return
-      const gap = word && rest.word && text ? ' ' : ''
+      const gap = word && rest.word && text && !/^[-–/:.]/.test(rest.text) ? ' ' : ''
       best[i] = { cost: cost + rest.cost, text: text + gap + rest.text, word }
     }
     const ch = s[i]!

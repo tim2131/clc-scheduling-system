@@ -34,6 +34,7 @@ const INLINE: Rule[] = [
   [/(上午|中午|下午) ?(\d\d:\d\d)(?!–)/g, (_, p, t) => `${t} ${AMPM[p!]}`],
   [/時段 ?(\d)[　 ]?/g, (_, n) => `Slot ${n} `],
   [/([A-I])級/g, (_, l) => `Level ${l}`],
+  [/(\w[\w-]*) ?教室/g, (_, r) => `Room ${r}`],
 ]
 /** 把句子裡的季別、日期、時間換成英文，其他部分不動 */
 export const formatInline = (s: string) => INLINE.reduce((a, [re, f]) => a.replace(re, f), s)

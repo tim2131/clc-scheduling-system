@@ -541,7 +541,7 @@ function RuleTab() {
             const r = await run(api.patch<{ settings: Settings }>('/settings', { sort }))
             if (r) {
               patch.settings(r.settings)
-              toast('學生排序規則已改為「' + STUDENT_SORTS[sort] + '」')
+              toast(`學生排序規則已改為「${STUDENT_SORTS[sort]}」`)
             }
           }}
         >

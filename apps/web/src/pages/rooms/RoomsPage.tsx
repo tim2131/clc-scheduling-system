@@ -277,7 +277,7 @@ export default function RoomsPage() {
     const res = await run(api.patch<{ room: Room }>('/rooms/' + r.id, { st: next === '停用' ? '停用' : '正常' }))
     if (!res) return
     patch.room(res.room)
-    toast(r.name + ' 已' + (next === '停用' ? '停用' : '啟用'))
+    toast(next === '停用' ? `${r.name} 已停用` : `${r.name} 已啟用`)
   }
 
   return (

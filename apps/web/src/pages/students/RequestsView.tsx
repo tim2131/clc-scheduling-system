@@ -73,7 +73,7 @@ function DecideForm({ r, approve }: { r: StudentRequest; approve: boolean }) {
             id="rdReply"
             rows={3}
             maxLength={200}
-            placeholder={'留空會自動回覆：' + auto}
+            placeholder={`留空會自動回覆：${auto}`}
             value={reply}
             onChange={(e) => setReply(e.target.value)}
           />

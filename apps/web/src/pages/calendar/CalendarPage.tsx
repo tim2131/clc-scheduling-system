@@ -182,7 +182,8 @@ export default function CalendarPage() {
         const r = await save(t, label)
         const now = r?.courses.find((x) => x.id === c.id)
         if (!now) return
-        snack(`${c.code} 已${label}${now.code !== c.code ? `，代碼改為 ${now.code}` : ''}`, async () => {
+        const done = now.code === c.code ? `${c.code} 已${label}` : `${c.code} 已${label}，代碼改為 ${now.code}`
+        snack(done, async () => {
           const old = { days: c.days, start: c.start, dur: c.dur, ...(t.room ? { room: c.room } : {}) }
           if (await save(old, '復原')) toast('已復原')
         })
