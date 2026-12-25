@@ -427,11 +427,15 @@ export default function RoomsPage() {
                     <td className="ttl">
                       <b>{r.name}</b>
                     </td>
-                    <td data-l="編號">{r.id}</td>
+                    <td className="c-id" data-l="編號">
+                      {r.id}
+                    </td>
                     <td className="ctr" data-l="容納人數">
                       {r.cap}
                     </td>
-                    <td data-l="地點">{r.bld}</td>
+                    <td className="c-loc" data-l="地點">
+                      {r.bld}
+                    </td>
                     {EQUIPMENT.map((e, i) => (
                       <td key={e} className={'eqc' + (i ? '' : ' f')}>
                         {r.eq.includes(e) ? (
@@ -448,7 +452,9 @@ export default function RoomsPage() {
                     <td className="mo" data-l="設備">
                       {r.eq.join('、') || '—'}
                     </td>
-                    <td data-l="開放時段">{r.open}</td>
+                    <td className="c-open" data-l="開放時段">
+                      {r.open}
+                    </td>
                     <td data-l="維護狀態">
                       <span className={'pill ' + (r.st === '正常' ? 'p-ok' : r.st === '停用' ? 'p-draft' : 'p-amb')}>
                         {r.st}

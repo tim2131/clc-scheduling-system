@@ -6828,13 +6828,13 @@ html.dz .gev.par .g4 {
     padding-right: 1px;
     font-size: 14px;
   }
-  html.dz .rmtbl td[data-l='地點'],
-  html.dz .rmtbl td[data-l='開放時段'] {
+  html.dz .rmtbl td.c-loc,
+  html.dz .rmtbl td.c-open {
     white-space: normal;
     min-width: 6.6em;
     max-width: 7.6em;
   }
-  html.dz .rmtbl td[data-l='編號'],
+  html.dz .rmtbl td.c-id,
   html.dz .rmtbl thead tr:first-child th:nth-child(2) {
     display: none;
   }
@@ -6845,7 +6845,7 @@ html.dz .gev.par .g4 {
     white-space: normal;
     word-break: keep-all;
   }
-  html.dz .rmtbl td[data-l='地點'] {
+  html.dz .rmtbl td.c-loc {
     word-break: keep-all;
   }
   html.dz .rmtbl .ops {

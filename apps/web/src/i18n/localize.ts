@@ -2,7 +2,8 @@
 import { isEnglish, tr } from './index'
 
 const CJK = /[\u4e00-\u9fff、，。；：・／（）「」～　？！＋]/ // 中文字與全形標點
-const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'] as const
+// data-l：手機上表格改成卡片時，每一格前面的欄位名稱（app.css 的 attr(data-l)）
+const ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'data-l'] as const
 type Props = Record<string, unknown>
 
 const isText = (x: unknown) => typeof x === 'string' || typeof x === 'number' || x == null || typeof x === 'boolean'
