@@ -648,8 +648,12 @@ function SecurityTab() {
         <h3>密碼政策</h3>
         <ul className="cbs" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {items.map((x) => (
-            <li key={x} className="row" style={{ gap: 8, margin: '6px 0' }}>
-              <Icon n="check" c="#28737d" /> {x}
+            <li
+              key={x}
+              className="row"
+              style={{ gap: 8, margin: '6px 0', flexWrap: 'nowrap', alignItems: 'flex-start' }}
+            >
+              <Icon n="check" c="#28737d" /> <span>{x}</span>
             </li>
           ))}
         </ul>
