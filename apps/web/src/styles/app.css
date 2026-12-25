@@ -3836,7 +3836,6 @@ html.navopen body {
   position: absolute;
   left: 0;
   right: 0;
-  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3852,10 +3851,14 @@ html.navopen body {
   border-radius: 8px;
   padding: 4px 8px;
 }
-.gcol:not(.off) .gslot:hover {
+/* 只有可以新增課程的行事曆（管理者）才有手指游標和底色；老師、學生的課表空白處不能點 */
+.gslot.can {
+  cursor: pointer;
+}
+.gcol:not(.off) .gslot.can:hover {
   background: rgba(40, 115, 125, 0.06);
 }
-.gcol:not(.off) .gslot:hover span {
+.gcol:not(.off) .gslot.can:hover span {
   display: block;
 }
 .glunch {

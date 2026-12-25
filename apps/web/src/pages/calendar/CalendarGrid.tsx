@@ -127,7 +127,7 @@ export function GGrid({
               {slots.map((s, i) => (
                 <div
                   key={i}
-                  className="gslot"
+                  className={'gslot' + (onSlot ? ' can' : '')}
                   style={{ top: (s[0] - GC.H0) * GC.RH, height: (s[1] - s[0]) * GC.RH }}
                   onClick={() => on && onSlot?.(wd, s[0])}
                 >
