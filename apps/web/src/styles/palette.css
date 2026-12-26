@@ -1,0 +1,151 @@
+/* 色票：全站用到的顏色都在這裡，樣式檔只寫 var(--…)。命名：色系-深淺（000 最淺、999 最深），-aNN 是透明度百分比 */
+:root {
+  /* 白 */
+  --c-white: #FFFFFF;
+  --c-white-a15: rgba(255, 255, 255, 0.15);
+  --c-white-a16: rgba(255, 255, 255, 0.16);
+  --c-white-a60: rgba(255, 255, 255, 0.6);
+  --c-white-a70: rgba(255, 255, 255, 0.7);
+  --c-white-a85: rgba(255, 255, 255, 0.85);
+  --c-white-a95: rgba(255, 255, 255, 0.95);
+  /* 黑 */
+  --c-black: #000000;
+  --c-black-a04: rgba(0, 0, 0, 0.04);
+  --c-black-a12: rgba(0, 0, 0, 0.12);
+  --c-black-a18: rgba(0, 0, 0, 0.18);
+  --c-black-a20: rgba(0, 0, 0, 0.2);
+  --c-black-a25: rgba(0, 0, 0, 0.25);
+  --c-black-a28: rgba(0, 0, 0, 0.28);
+  --c-black-a30: rgba(0, 0, 0, 0.3);
+  --c-black-a35: rgba(0, 0, 0, 0.35);
+  --c-black-a42: rgba(0, 0, 0, 0.42);
+  /* 灰階 */
+  --c-gray-016: #FAFBFC;
+  --c-gray-016-2: #FFF8F7;
+  --c-gray-018: #FFFAF6;
+  --c-gray-020: #FAFAFA;
+  --c-gray-022: #F7FAFC;
+  --c-gray-025: #F7F9FA;
+  --c-gray-029: #F6F9F9;
+  --c-gray-031: #F6F7F8;
+  --c-gray-033: #F4F7F9;
+  --c-gray-039: #F4F5F6;
+  --c-gray-039-2: #F3F6F7;
+  --c-gray-041: #F3F5F6;
+  --c-gray-045: #F0F7F6;
+  --c-gray-047: #F1F3F5;
+  --c-gray-051: #EEF3F6;
+  --c-gray-051-2: #EEF6F6;
+  --c-gray-055: #EDF1F5;
+  --c-gray-055-2: #EEF2F4;
+  --c-gray-055-3: #EEF4F4;
+  --c-gray-057: #ECF1F5;
+  --c-gray-059: #F0F0F0;
+  --c-gray-065: #ECEEF1;
+  --c-gray-065-2: #ECEFF1;
+  --c-gray-067: #EAF2F2;
+  --c-gray-088: #E5E9EC;
+  --c-gray-090: #E5E7EB;
+  --c-gray-110: #DFE4E7;
+  --c-gray-114: #DEE2E6;
+  --c-gray-149: #D9D9D9;
+  --c-gray-169: #D4D4D4;
+  --c-gray-200: #CCCCCC;
+  --c-gray-251: #BFBFBF;
+  --c-gray-267: #BBBBBB;
+  --c-gray-380: #9E9E9E;
+  --c-gray-400: #999999;
+  --c-gray-467: #888888;
+  --c-gray-667: #555555;
+  --c-gray-733: #444444;
+  --c-gray-800: #333333;
+  --c-gray-855: #212529;
+  /* 紅 */
+  --c-red-022: #FFF5F4;
+  --c-red-031: #FDF3F1;
+  --c-red-065: #FBE5E2;
+  --c-red-157: #EEC6C0;
+  --c-red-163: #EFC2BC;
+  --c-red-502: #E11D48;
+  --c-red-549: #B83A2E;
+  --c-red-549-a22: rgba(184, 58, 46, 0.22);
+  --c-red-667: #8A2A20;
+  /* 橘 */
+  --c-orange-071: #FBE9DF;
+  --c-orange-478: #DF652B;
+  --c-orange-547: #D35014;
+  --c-orange-641: #A8650F;
+  --c-orange-651: #A53D0D;
+  --c-orange-680: #97390C;
+  /* 琥珀 */
+  --c-amber-029: #FFFAF0;
+  --c-amber-041: #FDF8EC;
+  --c-amber-237: #E6CF9F;
+  --c-amber-706: #8A5A0C;
+  --c-amber-714: #8A5A08;
+  --c-amber-729: #8A5A00;
+  --c-amber-745: #7A4F08;
+  --c-amber-775: #6B4A08;
+  /* 黃 */
+  --c-yellow-500: #FFD400;
+  /* 藍綠 */
+  --c-teal-076: #E6F1F0;
+  --c-teal-086: #E3EFEE;
+  --c-teal-086-a92: rgba(227, 239, 238, 0.92);
+  --c-teal-100: #DCEFED;
+  --c-teal-151: #CFE2E0;
+  --c-teal-206: #BCD9D6;
+  --c-teal-345: #8FBFB8;
+  --c-teal-388: #8AAEA6;
+  --c-teal-749: #394745;
+  /* 青 */
+  --c-cyan-145: #D3DCE1;
+  --c-cyan-249: #B9C4C6;
+  --c-cyan-290: #8FD3DB;
+  --c-cyan-300: #9CC7C9;
+  --c-cyan-676: #28737D;
+  --c-cyan-676-a06: rgba(40, 115, 125, 0.06);
+  --c-cyan-676-a15: rgba(40, 115, 125, 0.15);
+  --c-cyan-676-a25: rgba(40, 115, 125, 0.25);
+  --c-cyan-676-a35: rgba(40, 115, 125, 0.35);
+  --c-cyan-676-a45: rgba(40, 115, 125, 0.45);
+  --c-cyan-741: #1F5D65;
+  --c-cyan-763: #1C555D;
+  --c-cyan-771: #2F3E46;
+  --c-cyan-824-a12: rgba(30, 50, 60, 0.12);
+  --c-cyan-853: #1F2A2C;
+  --c-cyan-873-a10: rgba(20, 40, 45, 0.1);
+  --c-cyan-882-a45: rgba(20, 35, 40, 0.45);
+  /* 藍 */
+  --c-blue-139: #D5DDE2;
+  --c-blue-165: #CFD6DB;
+  --c-blue-186: #C9D1D6;
+  --c-blue-237: #B9C4CC;
+  --c-blue-265: #B4BDC3;
+  --c-blue-282: #AEB9C0;
+  --c-blue-300: #AAB4BB;
+  --c-blue-337: #A0AAB2;
+  --c-blue-367: #9AA1A9;
+  --c-blue-371: #98A2A9;
+  --c-blue-416: #8A96A0;
+  --c-blue-425: #8A949B;
+  --c-blue-473: #7B8892;
+  --c-blue-494: #1A73E8;
+  --c-blue-531: #6B7A84;
+  --c-blue-539: #6B7280;
+  --c-blue-588: #5D6B75;
+  --c-blue-606: #5B666E;
+  --c-blue-612: #5B636B;
+  --c-blue-622: #56636B;
+  --c-blue-655: #4A5B66;
+  --c-blue-667: #4A5560;
+  --c-blue-678: #1E4F86;
+  --c-blue-682: #45535D;
+  --c-blue-710: #3D4D57;
+  --c-blue-720: #3C4A53;
+  --c-blue-812: #26323A;
+  --c-blue-873-a18: rgba(20, 35, 45, 0.18);
+  --c-blue-873-a22: rgba(20, 35, 45, 0.22);
+  /* 靛 */
+  --c-indigo-300: #AAAABB;
+}
