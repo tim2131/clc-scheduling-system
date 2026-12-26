@@ -55,6 +55,8 @@ html {
   scroll-padding-top: 90px;
 }
 body {
+  /* 段落最後一行不要只剩一個字 */
+  text-wrap-style: pretty;
   margin: 0;
   background: var(--bg);
   color: var(--ink);
