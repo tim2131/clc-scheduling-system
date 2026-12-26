@@ -239,7 +239,7 @@ function ImportFlow({
         </b>
         <br />
         <span className="small muted">
-          <span className="nw">目前載入：「{sheet.name}」</span>
+          <span>目前載入：「{sheet.name}」</span>
           <span className="nw">支援 .xlsx、.csv（上限 500 筆）</span>
         </span>
         <input
