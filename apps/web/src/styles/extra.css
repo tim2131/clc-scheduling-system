@@ -631,6 +631,24 @@ html.dz #main .wktog input[type='checkbox']:checked::after {
     padding: 0 10px;
   }
 }
+/* 很窄的手機（320 上下）：按鈕放不下圖示就只留文字，底部兩顆按鈕改成上下排 */
+@media (max-width: 350px) {
+  .gnav > .btn {
+    padding: 0 10px;
+  }
+  .gacts .btn.ok {
+    padding: 0 4px;
+  }
+  .gacts .btn.ok .i {
+    display: none;
+  }
+  .calend {
+    flex-wrap: wrap;
+  }
+  .calend .btn.big {
+    flex: 1 1 100%;
+  }
+}
 
 /* 表格只顯示資料：要改就按「操作」開視窗。以下是編輯視窗共用的樣式 */
 .hrow {

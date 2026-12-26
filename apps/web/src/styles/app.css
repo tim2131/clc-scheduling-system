@@ -6644,6 +6644,11 @@ th,
 .nw {
   white-space: nowrap;
 }
+/* 只在頓號或標點後面換行，不從詞的中間斷開 */
+.kp {
+  white-space: normal;
+  word-break: keep-all;
+}
 @media (min-width: 1280px) {
   html.dz .panel > .grid4:has(> :nth-child(5):last-child) {
     grid-template-columns: repeat(5, minmax(0, 1fr));
