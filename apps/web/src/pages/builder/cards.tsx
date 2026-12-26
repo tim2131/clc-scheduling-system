@@ -76,8 +76,14 @@ export function TeacherCard({
       </div>
       <div className="tags">
         <span className={'chip' + (ok ? '' : ' amb')}>
-          <Icon n="grad" /> {t.lv.length ? <span className="nw">可授 {t.lv.join('、')} 級</span> : '未勾選級數'}
-          {t.lv.length > 0 && !ok && <span className="nw">（不含 {level} 級）</span>}
+          <Icon n="grad" />{' '}
+          {t.lv.length ? (
+            <span className="kp">
+              可授 {t.lv.join('、')} 級{!ok && <span className="nw">（不含 {level} 級）</span>}
+            </span>
+          ) : (
+            '未勾選級數'
+          )}
         </span>
       </div>
       {busy && (
