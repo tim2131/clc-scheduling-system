@@ -1,6 +1,6 @@
 /* ===== 手機排課：分步點選，不用拖曳 ===== */
 .pbuild {
-  background: #fff;
+  background: var(--c-white);
   border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow: var(--sh);
@@ -21,7 +21,7 @@
   margin: 0 -14px 16px;
   padding: 8px 14px;
   list-style: none;
-  background: #fff;
+  background: var(--c-white);
   border-bottom: 1px solid var(--line);
 }
 .pb-steps button {
@@ -34,7 +34,7 @@
   padding: 0 4px;
   border: 1.5px solid var(--line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--c-white);
   color: var(--slate);
   font: inherit;
   font-size: 15px;
@@ -52,12 +52,12 @@
   font-style: normal;
 }
 .pb-steps .done {
-  border-color: #bcd9d6;
+  border-color: var(--c-teal-206);
   color: var(--teal2);
 }
 .pb-steps .done i {
   background: var(--teal);
-  color: #fff;
+  color: var(--c-white);
 }
 .pb-steps .done svg {
   width: 11px;
@@ -66,10 +66,10 @@
 .pb-steps .on {
   border-color: var(--teal);
   background: var(--teal);
-  color: #fff;
+  color: var(--c-white);
 }
 .pb-steps .on i {
-  background: #fff;
+  background: var(--c-white);
   color: var(--teal2);
 }
 .pb-s {
@@ -94,7 +94,7 @@
   padding: 4px;
   border: 1.5px solid var(--teal);
   border-radius: 10px;
-  background: #fff;
+  background: var(--c-white);
   color: var(--teal2);
   font: inherit;
   font-weight: 700;
@@ -106,7 +106,7 @@
 }
 .pb-cls .on {
   background: var(--teal);
-  color: #fff;
+  color: var(--c-white);
 }
 .pb-add {
   margin-top: 14px;
@@ -164,7 +164,7 @@
   padding: 12px;
   border: 1.5px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--c-white);
 }
 .pk.on {
   border-color: var(--teal);
@@ -232,9 +232,9 @@
   font-weight: 700;
 }
 .pb-seg .on {
-  background: #fff;
+  background: var(--c-white);
   color: var(--teal2);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 1px 4px var(--c-black-a12);
 }
 .pbuild .sbox {
   width: 100%;
@@ -263,8 +263,8 @@
   padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
   border-radius: 0 0 16px 16px;
-  background: #fff;
-  box-shadow: 0 -6px 18px rgba(20, 40, 45, 0.1);
+  background: var(--c-white);
+  box-shadow: 0 -6px 18px var(--c-cyan-873-a10);
 }
 .pb-sum {
   display: flex;
@@ -281,11 +281,11 @@
 }
 .pb-now em {
   font-style: normal;
-  color: #a8650f;
+  color: var(--c-orange-641);
 }
 .pb-warn {
   width: 100%;
-  color: #b83a2e;
+  color: var(--c-red-549);
   font-size: 13.5px;
   font-weight: 700;
 }
@@ -347,7 +347,7 @@ body:has(.pbuild) .toast {
   padding: 6px 0;
   border: 1.5px solid var(--line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--c-white);
   color: inherit;
   font: inherit;
 }
@@ -367,11 +367,11 @@ body:has(.pbuild) .toast {
 .dstrip .on {
   border-color: var(--teal);
   background: var(--teal);
-  color: #fff;
+  color: var(--c-white);
 }
 .dstrip .on small,
 .dstrip .on i {
-  color: #dcefed;
+  color: var(--c-teal-100);
 }
 
 /* 點課程：從下方滑出 */
@@ -379,7 +379,7 @@ body:has(.pbuild) .toast {
   position: fixed;
   inset: 0;
   z-index: 1190;
-  background: rgba(20, 35, 40, 0.45);
+  background: var(--c-cyan-882-a45);
   animation: fadein 0.18s;
 }
 .gpop.sheet {
@@ -430,9 +430,9 @@ body:has(.pbuild) .toast {
 }
 .tp-days button {
   min-height: 44px;
-  border: 1.5px solid var(--line2, #b9c4c6);
+  border: 1.5px solid var(--line2, var(--c-cyan-249));
   border-radius: 10px;
-  background: #fff;
+  background: var(--c-white);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -440,7 +440,7 @@ body:has(.pbuild) .toast {
 .tp-days .on {
   border-color: var(--teal);
   background: var(--teal);
-  color: #fff;
+  color: var(--c-white);
 }
 .tp-dur {
   margin-bottom: 14px;
@@ -456,9 +456,9 @@ body:has(.pbuild) .toast {
   width: 100%;
   min-height: 64px;
   padding: 10px 14px;
-  border: 1.5px solid #bcd9d6;
+  border: 1.5px solid var(--c-teal-206);
   border-radius: 12px;
-  background: #fff;
+  background: var(--c-white);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -468,19 +468,19 @@ body:has(.pbuild) .toast {
   background: var(--teal-t);
 }
 .tp.no {
-  border-color: #eec6c0;
+  border-color: var(--c-red-157);
 }
 .tp.no:hover {
-  background: #fdf3f1;
+  background: var(--c-red-031);
 }
 .tp.alt {
-  border-color: #e6cf9f;
+  border-color: var(--c-amber-237);
 }
 .tp.alt:hover {
-  background: #fdf8ec;
+  background: var(--c-amber-041);
 }
 .tp.alt .tp-d > span {
-  color: #8a5a0c;
+  color: var(--c-amber-706);
   font-weight: 700;
 }
 .tp.now {
@@ -511,7 +511,7 @@ body:has(.pbuild) .toast {
   font-weight: 700;
 }
 .tp.no .tp-d > span {
-  color: #b83a2e;
+  color: var(--c-red-549);
   font-weight: 700;
 }
 .tp-d small {

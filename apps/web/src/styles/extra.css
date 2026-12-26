@@ -3,7 +3,7 @@
   padding: 7px 14px;
   border: 0;
   border-right: 1px solid var(--line);
-  background: #fff;
+  background: var(--c-white);
   cursor: pointer;
   white-space: nowrap;
   font: inherit;
@@ -14,10 +14,10 @@
 }
 .pg .pgb.on {
   background: var(--teal);
-  color: #fff;
+  color: var(--c-white);
 }
 .pg .pgb:disabled {
-  color: #aab;
+  color: var(--c-indigo-300);
   cursor: default;
 }
 @media (max-width: 600px) {
@@ -27,7 +27,7 @@
 }
 .in.bad {
   border-color: var(--red) !important;
-  background: #fff8f7;
+  background: var(--c-gray-016-2);
 }
 .demoacc .btn {
   height: auto;
@@ -49,7 +49,7 @@
 button:focus-visible,
 a:focus-visible,
 .in:focus-visible {
-  outline: 3px solid rgba(40, 115, 125, 0.45);
+  outline: 3px solid var(--c-cyan-676-a45);
   outline-offset: 2px;
 }
 
@@ -101,10 +101,10 @@ a.nt {
     position: sticky;
     left: 0;
     z-index: 4;
-    background: #fff;
+    background: var(--c-white);
   }
   .gcal .gcorner {
-    background: #fafbfc;
+    background: var(--c-gray-016);
   }
 }
 
@@ -338,7 +338,7 @@ html.dz .login-tabs button {
   border: 1px solid var(--line2);
   border-radius: 8px;
   overflow: hidden;
-  background: #fff;
+  background: var(--c-white);
 }
 .vsw button {
   display: inline-flex;
@@ -357,11 +357,11 @@ html.dz .login-tabs button {
   border-left: 1px solid var(--line2);
 }
 .vsw button:hover {
-  background: #eef2f4;
+  background: var(--c-gray-055-2);
 }
 .vsw button.on {
   background: var(--teal);
-  color: #fff;
+  color: var(--c-white);
 }
 .vsw .i {
   width: 1em;
@@ -391,7 +391,7 @@ html.dz .selbar {
   opacity: 0.55;
 }
 .ltbl tbody tr.on > td {
-  background: #e3efee;
+  background: var(--c-teal-086);
 }
 .ltbl .ops,
 .ltbl .flags {
@@ -465,7 +465,7 @@ html.dz .selbar {
   align-items: center;
   gap: 8px;
   margin: 0 0 0 6px;
-  color: #45535d;
+  color: var(--c-blue-682);
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
@@ -480,7 +480,7 @@ html.dz .selbar {
   margin: 0;
   border: 0;
   border-radius: 22px;
-  background: #aeb9c0;
+  background: var(--c-blue-282);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -492,8 +492,8 @@ html.dz .selbar {
   height: 16px;
   border: 0;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  background: var(--c-white);
+  box-shadow: 0 1px 2px var(--c-black-a25);
   transform: none;
   transition: transform 0.15s;
 }
@@ -504,7 +504,7 @@ html.dz .selbar {
   transform: translateX(16px);
 }
 #main .wktog input[type='checkbox']:focus-visible {
-  outline: 3px solid #9cc7c9;
+  outline: 3px solid var(--c-cyan-300);
   outline-offset: 1px;
 }
 html.dz .wktog {
@@ -651,7 +651,7 @@ html.dz #main .wktog input[type='checkbox']:checked::after {
   padding: 1px 8px;
   border-radius: 20px;
   background: var(--teal);
-  color: #fff;
+  color: var(--c-white);
   font-size: 12px;
   font-style: normal;
   font-weight: 700;
@@ -715,18 +715,18 @@ td.cfx {
   cursor: pointer;
 }
 .wbl button:hover {
-  background: #eef4f4;
+  background: var(--c-gray-055-3);
 }
 .wbl button.on {
-  background: var(--teal-t, #e3efee);
-  color: #1c555d;
+  background: var(--teal-t, var(--c-teal-086));
+  color: var(--c-cyan-763);
 }
 .wbl small {
   color: var(--mut);
   font-size: 13px;
 }
 .wbl small.no {
-  color: #8a5a08;
+  color: var(--c-amber-714);
 }
 .wbl small.md {
   color: var(--or);
@@ -793,7 +793,7 @@ html.dz .wbl small {
   gap: 2px;
   padding: 12px 6px;
   border-radius: 10px;
-  background: #f3f6f7;
+  background: var(--c-gray-039-2);
   text-align: center;
 }
 .gts b {
@@ -802,7 +802,7 @@ html.dz .wbl small {
 }
 .gts span,
 .gts small {
-  color: #5d6b75;
+  color: var(--c-blue-588);
   font-size: 14px;
 }
 .ghs {
@@ -987,7 +987,7 @@ html:lang(en) .ghs > span:first-child {
   padding: 6px 12px;
   border: 1px solid var(--line2);
   border-radius: 8px;
-  background: #fff;
+  background: var(--c-white);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -1014,7 +1014,7 @@ html:lang(en) .ghs > span:first-child {
 .prefp button[aria-pressed='true'] b {
   border-color: var(--teal);
   background: var(--teal);
-  color: #fff;
+  color: var(--c-white);
 }
 @media (max-width: 480px) {
   .prefp {
