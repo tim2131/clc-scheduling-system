@@ -724,7 +724,7 @@ function LogTab() {
         位址）；你在這個示範環境的操作都會即時寫入。
       </p>
       <div className="row" style={{ marginBottom: 12 }}>
-        <div style={{ position: 'relative', width: 260 }}>
+        <div className="logq">
           <Icon n="search" c="#999" style={{ position: 'absolute', left: 10, top: 11 }} />
           <input
             className="in"
