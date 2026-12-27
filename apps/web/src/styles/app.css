@@ -3981,9 +3981,9 @@ html.navopen body {
   content: '';
   position: absolute;
   left: 50%;
-  bottom: 3px;
+  bottom: 1px;
   width: 22px;
-  height: 3px;
+  height: 2px;
   border-radius: 2px;
   background: currentColor;
   opacity: 0.45;

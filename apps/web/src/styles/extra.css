@@ -267,6 +267,13 @@ html:lang(en) .gev .g3 span {
   html:lang(en) .gev.par .g1 span {
     display: none;
   }
+  html:lang(en) .gev.par.sh .g1 b {
+    display: block;
+  }
+  html:lang(en) .gev.par.sh .g3 i,
+  html:lang(en) .gev.par.sh .g3 span:last-child {
+    display: none;
+  }
 }
 @container (max-width: 70px) {
   html:lang(en) .gev .g1 span {
@@ -318,6 +325,16 @@ html.dz .login-tabs button {
   white-space: nowrap;
   padding-left: 6px;
   padding-right: 6px;
+}
+html:lang(en) .login-tabs button {
+  flex: 1 1 auto;
+}
+@media (max-width: 350px) {
+  html:lang(en) .login-tabs button {
+    font-size: 13px;
+    padding-left: 3px;
+    padding-right: 3px;
+  }
 }
 @media (min-width: 761px) {
   html:lang(en) .login-tabs button {
@@ -1047,5 +1064,160 @@ html:lang(en) .ghs > span:first-child {
   }
   .svy .btn {
     flex: 1 1 100%;
+  }
+}
+
+/* 行事曆左邊的時段標籤：中文直排時數字也站正，英文整串轉直 */
+.ggut em {
+  text-orientation: upright;
+}
+html:lang(en) .ggut em {
+  text-orientation: mixed;
+}
+/* 英文版較長的字：放不下時先拿掉圖示或讓文字換行，不切字、不撐寬頁面 */
+@media (max-width: 380px) {
+  html:lang(en) .gacts .btn.ok {
+    padding: 0 6px;
+  }
+  html:lang(en) .gacts .btn.ok .i {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  html:lang(en) td .nb {
+    white-space: normal;
+  }
+  html:lang(en) td .btn.xs {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  html:lang(en) td .btn.xs .i {
+    display: none;
+  }
+}
+/* 系統日誌的搜尋框：桌機字比較大，框也要跟著寬 */
+.logq {
+  position: relative;
+  width: 260px;
+}
+@media (min-width: 1100px) {
+  .logq {
+    width: 340px;
+  }
+}
+/* 窄手機的下拉選單：左右留白縮小，選項文字完整顯示 */
+@media (max-width: 380px) {
+  select.in {
+    padding-left: 8px;
+    padding-right: 24px;
+    background-position: right 6px center;
+  }
+}
+@media (max-width: 350px) {
+  html .fpanel .grid4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html .plansz select.in {
+    width: 60px !important;
+    flex: none;
+  }
+  html:lang(en) .fld > label {
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+  html:lang(en) .plansz {
+    flex-wrap: wrap;
+  }
+  .pair.nmadd {
+    flex-wrap: wrap;
+  }
+  .pair.nmadd > select {
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 430px) {
+  html:lang(en) .calp .calhead .ch-tools select.in {
+    padding-left: 8px;
+    padding-right: 22px;
+    background-position: right 6px center;
+    font-size: 13px;
+  }
+}
+@media (min-width: 700px) and (max-width: 1099px) {
+  html:lang(en) .calhead .chl {
+    display: none;
+  }
+  html:lang(en) .calhead .ch-tools {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  html:lang(en) .calhead .ch-tools select.in {
+    flex: 1 0 100px;
+    padding-left: 8px;
+    padding-right: 24px;
+    background-position: right 6px center;
+  }
+  html:lang(en) .calhead .ch-tools select.in:first-of-type {
+    flex: 0 0 148px;
+  }
+}
+@media (min-width: 700px) and (max-width: 820px) {
+  html:lang(en) .calhead .seg button {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  html:lang(en) .ch-term select.in {
+    padding-left: 8px;
+    padding-right: 26px;
+  }
+}
+@media (max-width: 430px) {
+  html:lang(en) .wrow.oth {
+    grid-template-columns: auto minmax(0, 1fr) 30px;
+  }
+}
+@media (max-width: 380px) {
+  html:lang(en) .wrow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  html:lang(en) .wrow.oth {
+    grid-template-columns: minmax(0, 1fr) 30px;
+  }
+  html:lang(en) .wrow.oth > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 350px) {
+  html:lang(en) .permt th,
+  html:lang(en) .permt td {
+    font-size: 12px;
+    padding-left: 3px;
+    padding-right: 3px;
+    letter-spacing: 0;
+  }
+  html:lang(en) .calp .calhead .ch-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html:lang(en) .gnav > .gacts {
+    flex: 1 1 100%;
+  }
+}
+/* 工時提醒的標籤不拆成兩行 */
+.tl2 .chip {
+  white-space: nowrap;
+}
+/* 英文版並排的窄方塊：名字會折成三行，下緣的把手圖示不畫，免得壓到人數（一樣可以拖） */
+html:lang(en) .gev.par .rz::after {
+  display: none;
+}
+@media (min-width: 1100px) {
+  html:lang(en) .fld select.in {
+    padding-right: 36px;
+  }
+}
+@media (max-width: 350px) {
+  html:lang(en) .np-search input::placeholder {
+    font-size: 12.5px;
   }
 }
