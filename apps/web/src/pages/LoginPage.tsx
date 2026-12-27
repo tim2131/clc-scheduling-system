@@ -6,6 +6,7 @@ import { canOpen, homeOf } from '../state/roles'
 import { useSession, useSignIn } from '../state/session'
 import { Icon } from '../ui/Icon'
 import { closeModal, openModal, toast } from '../ui/store'
+import { isEnglish } from '../i18n'
 
 // 首次登入改密碼時要用到剛輸入的密碼；只存在記憶體，重新整理就消失
 let lastPw = ''
@@ -54,6 +55,9 @@ const ROLE_TABS: [RoleTab, string, number, string][] = [
   ['placer', '分班老師', 2, '分班老師：依測驗成績判定、批次修改學生級數'],
   ['student', '學生', 4, '學生：查看自己的分班結果與課表、申請調整上課時段'],
 ]
+
+/** 英文版頁籤用短名稱，四個才排得進同一行；完整說明在頁籤下方那行 */
+const TAB_EN: Partial<Record<RoleTab, string>> = { admin: 'Admin', placer: 'Placement' }
 
 export function LoginPage() {
   const session = useSession()
@@ -128,7 +132,7 @@ export function LoginPage() {
               className={tab === k ? 'on' : ''}
               onClick={() => pick(k)}
             >
-              {label}
+              {(isEnglish() && TAB_EN[k]) || label}
             </button>
           ))}
         </div>
