@@ -43,6 +43,9 @@ export const slotStart = (code: string, p: Program = 'reg') =>
 export const slotTag = (code: string) => '時段' + code
 /** 時段1　上午 08–10 */
 export const slotLabel = (code: string, p: Program = 'reg') => `${slotTag(code)}　${slotCodesOf(p)[code] ?? ''}`
+/** 時段1 08–10：欄位窄的地方用 */
+export const slotShort = (code: string, p: Program = 'reg') =>
+  `${slotTag(code)} ${(slotCodesOf(p)[code] ?? '').split(' ').pop()}`
 export const levelName = (l: string) => (l === NO_LEVEL ? '不分級' : l && l !== '—' ? l + '級' : '尚未判定')
 
 /** 週一至週五／週二、週四 */

@@ -8,6 +8,7 @@ import { toast } from '../../ui/store'
 import { Tabs } from '../../ui/Tabs'
 import { openExportPreview } from '../calendar/CourseView'
 import { Panel } from '../common'
+import { openPlaced } from '../students/Placed'
 import { ImportTab } from './ImportTab'
 
 const MODE_ICON: Record<CalendarMode, IconName> = {
@@ -81,6 +82,17 @@ function ExportTab() {
         </h3>
         <p className="muted small">{d.term}全部課程（含選修、草稿）</p>
         {buttons('課程總表')}
+      </div>
+      <div className="card" style={CARD}>
+        <h3>
+          <Icon n="grad" c="#28737d" /> 學生分班結果
+        </h3>
+        <p className="muted small">每位學生的班別、課程、時間和教室，用來通知學生</p>
+        <div className="row">
+          <button type="button" className="btn sm ol" style={{ minWidth: 0 }} onClick={openPlaced}>
+            <Icon n="eye" /> 預覽並匯出
+          </button>
+        </div>
       </div>
     </div>
   )

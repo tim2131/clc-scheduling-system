@@ -81,6 +81,7 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
     run(api.post<{ count: number; students: Student[] }>(withTerm(url, d.term), data))
 
   const clsOf = (s: Student) => d.studentCourses(s.id).map((c) => c.code)
+  const coursesOf = (s: Student) => [...new Set(d.studentCourses(s.id).map((c) => c.name))].join('、')
   const list = useMemo(
     () =>
       sortStudents(
@@ -347,7 +348,7 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
         {!p.items.length ? (
           <p className="muted">沒有符合條件的學生</p>
         ) : view === 'list' ? (
-          <StudentTable list={p.items} clsOf={clsOf} sel={sel} onSel={pick} onSync={sync} />
+          <StudentTable list={p.items} clsOf={clsOf} coursesOf={coursesOf} sel={sel} onSel={pick} onSync={sync} />
         ) : (
           <div className="grid3 stugrid">
             {p.items.map((s) => (
@@ -400,10 +401,16 @@ function Flags({ s }: { s: Student }) {
 function StudentTable({
   list,
   clsOf,
+  coursesOf,
   sel,
   onSel,
   onSync,
-}: RowProps & { list: Student[]; clsOf: (s: Student) => string[]; sel: Set<string> }) {
+}: RowProps & {
+  list: Student[]
+  clsOf: (s: Student) => string[]
+  coursesOf: (s: Student) => string
+  sel: Set<string>
+}) {
   const { locked } = useData()
   return (
     <div className="scroll">
@@ -449,7 +456,10 @@ function StudentTable({
               <td>
                 <TypeChip s={s} />
               </td>
-              <td>{clsOf(s).join('、') || <span className="muted">未編班</span>}</td>
+              <td>
+                {clsOf(s).join('、') || <span className="muted">未編班</span>}
+                <span className="nm2">{coursesOf(s)}</span>
+              </td>
               <td>
                 <LvChip l={s.sug} />
               </td>
@@ -489,7 +499,8 @@ function StudentTable({
 }
 
 function StudentCard({ s, on, onSel, onSync }: RowProps & { s: Student; on: boolean }) {
-  const { locked } = useData()
+  const { locked, studentCourses } = useData()
+  const cls = studentCourses(s.id).map((c) => `${c.code} ${c.name}`)
   return (
     <div className={'card stu ' + STUDENT_TYPES[s.type].cls + (s.forced ? ' forced' : '')}>
       <div className="row stuh">
@@ -512,6 +523,8 @@ function StudentCard({ s, on, onSel, onSync }: RowProps & { s: Student; on: bool
         <div>{s.id}</div>
         <span>國籍 :</span>
         <div>{s.nat}</div>
+        <span>班別 :</span>
+        <div>{cls.join('、') || <span className="muted">未編班</span>}</div>
         <span>系統建議級數 :</span>
         <div>
           <LvChip l={s.sug} />

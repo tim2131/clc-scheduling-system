@@ -221,6 +221,10 @@ export interface Settings {
   wishOpen: boolean
   /** 時段意願與開班的決定：鍵為「季別|級數|時段」，值為班數、x（不開班）或 m＋時段（併入） */
   openDecisions: Record<string, string>
+  /** 決定開班時選的課程名稱，鍵和 openDecisions 相同 */
+  openSubjects: Record<string, string>
+  /** 各季最近一次匯入時段意願的時間 */
+  slotsAt: Record<string, string>
   /** 估算建議班數時，每班以幾人計算 */
   planSize: number
 }

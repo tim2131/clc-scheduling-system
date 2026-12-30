@@ -1,15 +1,14 @@
-// 時段意願與開班：看人數 → 決定開幾班 → 帶入新增課程
+// 時段意願與開班：匯入時段意願 → 決定開班 → 帶入新增課程 → 通知學生
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  hs,
   levelName,
   LEVELS,
   planKey,
   planLevel,
   planRow,
   SLOT_CODES,
-  slotStart,
+  slotShort,
   slotTag,
   type PlanRow,
   type Settings,
@@ -20,17 +19,26 @@ import { run, useData, usePatch } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { FormBody, Picks } from '../../ui/FormBody'
 import { closeModal, confirmBox, openModal, toast } from '../../ui/store'
+import { planSubject, subjectsOf } from '../builder/model'
 import { hasLevel, Options, sortStudents, TypeChip } from '../common'
+import { isPlaced, openPlaced } from './Placed'
 
 const CODES = Object.keys(SLOT_CODES)
 const SIZES = [6, 8, 10, 13]
-/** 時段1 08–10 */
-const short = (k: string) => `${slotTag(k)} ${hs(slotStart(k)).slice(0, 2)}–${slotStart(k) + 2}`
+const STEPS = [
+  ['匯入時段意願', '從 Excel 匯入，看各時段的人數'],
+  ['決定開班', '選課程和班數，這時還不會產生課程'],
+  ['前往開班', '排好老師、教室和學生，課程才會出現在行事曆'],
+  ['通知學生', '匯出分班結果；學生也能登入查看'],
+] as const
 /** 平行班合併顯示：A1-1～A1-3 */
+/** 決定是「共開 N 班」，不是不開班或併入 */
+const isCount = (v: string) => /^\d$/.test(v)
 const codes = (l: PlanRow['open']) => {
   const a = l.map((c) => c.code).sort()
   return a.length > 2 ? `${a[0]}～${a[a.length - 1]}` : a.join('、')
 }
+const subjects = (l: PlanRow['open']) => [...new Set(l.map((c) => c.name))].join('、')
 // 記住正在看哪一級，去開班再回來時不用重選
 let lastLevel = 'A'
 
@@ -92,20 +100,28 @@ function PlanList({ level, code }: { level: string; code: string }) {
   )
 }
 
-/** 決定這個時段開幾班：人數和建議放在一起看，選好按儲存 */
+/** 決定這個時段開哪一門課、開幾班：人數和建議放在一起看，選好按儲存 */
 function DecideForm({
   r,
   items,
+  names,
+  first,
   onSave,
 }: {
   r: PlanRow
   items: (readonly [string, string])[]
-  onSave: (v: string) => Promise<boolean>
+  /** 可以選的課程名稱，和一開始帶入的那一個 */
+  names: string[]
+  first: string
+  onSave: (v: string, name: string) => Promise<boolean>
 }) {
   const [v, setV] = useState(r.decision)
+  const [name, setName] = useState(first)
   const fresh = r.own.filter((s) => s.type === 'new').length
   return (
-    <FormBody onSave={() => (v === r.decision ? toast('開班決定沒有變更') : onSave(v))}>
+    <FormBody
+      onSave={() => (v === r.decision && (name === first || !isCount(v)) ? toast('開班決定沒有變更') : onSave(v, name))}
+    >
       <div className="trf">
         <div>
           <span>想上的學生</span>
@@ -125,7 +141,7 @@ function DecideForm({
         </div>
         <div>
           <span>本季已開</span>
-          <b>{r.open.length ? `${r.open.length} 班（${codes(r.open)}）` : '尚未開班'}</b>
+          <b>{r.open.length ? `${r.open.length} 班（${codes(r.open)}・${subjects(r.open)}）` : '尚未開班'}</b>
         </div>
       </div>
       <h3>老師決定</h3>
@@ -136,6 +152,14 @@ function DecideForm({
         onChange={setV}
         items={items.map(([k, l]) => [k, l, k && k === String(r.suggest) ? '系統建議' : undefined] as const)}
       />
+      {isCount(v) && (
+        <div className="fld dcn">
+          <label htmlFor="dcName">課程名稱</label>
+          <select className="in" id="dcName" value={name} onChange={(e) => setName(e.target.value)}>
+            <Options items={names} />
+          </select>
+        </div>
+      )}
     </FormBody>
   )
 }
@@ -161,13 +185,14 @@ export function PlanView() {
   const most = Math.max(1, ...rows.map((r) => r.own.length))
   const done = rows.filter((r) => r.decision).length
 
-  const save = async (body: Partial<Pick<Settings, 'openDecisions' | 'planSize'>>) => {
+  const save = async (body: Partial<Pick<Settings, 'openDecisions' | 'openSubjects' | 'planSize'>>) => {
     const r = await run(api.patch<{ settings: Settings }>('/settings', body))
     if (r) patch.settings(r.settings)
     return r
   }
-  const decide = async (k: string, v: string) => {
-    const s = await save({ openDecisions: { [planKey(d.term, level, k)]: v } })
+  const decide = async (k: string, v: string, name: string) => {
+    const key = planKey(d.term, level, k)
+    const s = await save({ openDecisions: { [key]: v }, ...(isCount(v) && { openSubjects: { [key]: name } }) })
     if (!s) return false
     const r = planRow(level, k, {
       students: act,
@@ -176,14 +201,14 @@ export function PlanView() {
       decisions: s.settings.openDecisions,
       size: s.settings.planSize,
     })
-    const at = `${level}級 ${short(k)}`
+    const at = `${level}級 ${slotShort(k)}`
     toast(
       !v
         ? `${at} 已改回尚未決定`
         : v === 'x'
           ? `已儲存：${at} 不開班`
           : v[0] === 'm'
-            ? `已儲存：${at} 併入 ${short(v[1]!)}`
+            ? `已儲存：${at} 併入 ${slotShort(v[1]!)}`
             : r.need
               ? `已儲存。還要再開 ${r.need} 班，請按「前往開班」`
               : r.open.length > Number(v)
@@ -255,7 +280,7 @@ export function PlanView() {
       : [
           ...CODES.filter(
             (x) => x !== r.code && !/^[mx]/.test(d.settings.openDecisions[planKey(d.term, level, x)] ?? ''),
-          ).map((x) => ['m' + x, `併入 ${short(x)}`] as const),
+          ).map((x) => ['m' + x, `併入 ${slotShort(x)}`] as const),
           ['x', '不開班'] as const,
         ]),
   ]
@@ -265,32 +290,67 @@ export function PlanView() {
       title: `開班決定・${level}級 ${SLOT_CODES[r.code]}`,
       cls: 'sm',
       raw: true,
-      body: <DecideForm r={r} items={options(r)} onSave={(v) => decide(r.code, v)} />,
+      body: (
+        <DecideForm
+          r={r}
+          items={options(r)}
+          names={subjectsOf(d, '小班')}
+          first={planSubject(d, level, r.code)}
+          onSave={(v, name) => decide(r.code, v, name)}
+        />
+      ),
     })
 
-  if (!levels.length) return <p className="muted plnone">{d.term}目前沒有報名的學生。</p>
+  const at = d.settings.slotsAt[d.term]
+  const steps = (
+    <div className="plansteps">
+      {STEPS.map(([t, p], i) => (
+        <div key={t}>
+          <b>{i + 1}</b>
+          <p>
+            <strong>{t}</strong>
+            {p}
+          </p>
+        </div>
+      ))}
+    </div>
+  )
+  const source = (
+    <div className="plansrc">
+      <Icon n="excel" c="#28737d" />
+      <p>
+        <b>{act.length ? `${act.length} 位學生的時段意願` : '還沒有學生的時段意願'}</b>
+        <small>
+          {!act.length
+            ? '請先匯入學生名單，再匯入時段意願'
+            : at
+              ? `最近匯入：${at.replace(/-/g, '/')}`
+              : '依學生名單上的編號時段'}
+        </small>
+      </p>
+      <div className="row">
+        <button type="button" className="btn sm pri" onClick={() => nav('/reports/import?type=slots')}>
+          <Icon n="importFile" /> 匯入時段意願
+        </button>
+        <button type="button" className="btn sm ol2" disabled={!d.list.some(isPlaced)} onClick={openPlaced}>
+          <Icon n="export" /> 匯出分班結果
+        </button>
+      </div>
+    </div>
+  )
+
+  if (!levels.length)
+    return (
+      <>
+        {steps}
+        {source}
+        <p className="muted plnone">{d.term}目前沒有報名的學生。</p>
+      </>
+    )
   return (
     <>
-      <div className="plansteps">
-        <div>
-          <b>1</b>
-          <p>
-            <strong>看人數</strong>每個時段有多少新生、舊生想上
-          </p>
-        </div>
-        <div>
-          <b>2</b>
-          <p>
-            <strong>決定開幾班</strong>選好按儲存，這時還不會產生課程
-          </p>
-        </div>
-        <div>
-          <b>3</b>
-          <p>
-            <strong>前往開班</strong>排好老師、教室和學生，課程才會出現在行事曆
-          </p>
-        </div>
-      </div>
+      {steps}
+      {source}
       <div className="planbar">
         <div className="planlv" role="group" aria-label="級數">
           {levels.map((l) => {
@@ -384,8 +444,8 @@ export function PlanView() {
                     </div>
                     {r.merged.length > 0 && (
                       <small className="padd">
-                        ＋{r.merged.length} 人由{r.from.map(short).join('、')} 併入，共 {r.own.length + r.merged.length}{' '}
-                        人
+                        ＋{r.merged.length} 人由{r.from.map((k) => slotShort(k)).join('、')} 併入，共{' '}
+                        {r.own.length + r.merged.length} 人
                       </small>
                     )}
                   </td>
@@ -406,6 +466,7 @@ export function PlanView() {
                       <>
                         <b>{r.open.length} 班</b>
                         <small className="nw">{codes(r.open)}</small>
+                        <small>{subjects(r.open)}</small>
                       </>
                     ) : (
                       <span className="muted">尚未開班</span>
@@ -415,6 +476,7 @@ export function PlanView() {
                     {r.decision ? (
                       <div className="pdc">
                         <b>{options(r).find(([v]) => v === r.decision)?.[1]}</b>
+                        {isCount(r.decision) && <small>{planSubject(d, level, r.code)}</small>}
                         <button type="button" className="lnk" onClick={() => openDecide(r)}>
                           修改決定
                         </button>

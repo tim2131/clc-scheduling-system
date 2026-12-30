@@ -552,6 +552,51 @@ describe('教師、教室、設定', () => {
     await v.patch('/api/settings', { openDecisions: { [k]: 'm9' } }).expect(400)
   })
 
+  it('決定開班要選課程；改成併入或不開班就不留課程名稱', async () => {
+    const v = await as('admin')
+    const k = `${T}|C|2`
+    const r = await v
+      .patch('/api/settings', { openDecisions: { [k]: '2' }, openSubjects: { [k]: '口語表達' } })
+      .expect(200)
+    expect(r.body.settings.openSubjects).toMatchObject({ [k]: '口語表達' })
+    const m = await v.patch('/api/settings', { openDecisions: { [k]: 'x' } }).expect(200)
+    expect(m.body.settings.openSubjects).not.toHaveProperty([k])
+    // 老師登入不會拿到開班決定
+    const t = await as('teacher')
+    const b = await t.get('/api/bootstrap').expect(200)
+    expect(b.body.settings.openSubjects).toEqual({})
+  })
+
+  it('匯入時段意願：只改想上的時段，記下匯入時間；查無學號整批不匯入', async () => {
+    const v = await as('admin')
+    const at = async () => (await v.get('/api/bootstrap' + q(T)).expect(200)).body
+    const [x, y] = (await at()).students
+    const other = (c: string) => (c === '1' ? '2' : '1')
+    const post = (rows: object[]) => v.post('/api/import/slots' + q(T), { rows })
+    await post([
+      { id: x.id, code: other(x.code) },
+      { id: 'S1159997', code: '1' },
+    ]).expect(404)
+    await post([
+      { id: x.id, code: '1' },
+      { id: x.id, code: '2' },
+    ]).expect(409)
+    await post([{ id: x.id, code: '5' }]).expect(400)
+    expect((await at()).students.find((s: { id: string }) => s.id === x.id).code).toBe(x.code)
+    const r = await post([
+      { id: x.id, code: other(x.code) },
+      { id: y.id, code: other(y.code) },
+    ]).expect(201)
+    expect(r.body.count).toBe(2)
+    expect(r.body.settings.slotsAt[T]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+    const now = await at()
+    const find = (id: string) => now.students.find((s: { id: string }) => s.id === id)
+    expect([find(x.id).code, find(y.id).code]).toEqual([other(x.code), other(y.code)])
+    expect({ ...find(x.id), code: '' }).toEqual({ ...x, code: '' })
+    // 老師不能匯入
+    await (await as('teacher')).post('/api/import/slots' + q(T), { rows: [{ id: x.id, code: '1' }] }).expect(403)
+  })
+
   it('帳號管理：不能停用自己或拿掉自己的管理者身分；新增帳號給臨時密碼', async () => {
     const v = await as('admin')
     const list = await v.get('/api/accounts').expect(200)

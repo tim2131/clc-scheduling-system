@@ -29,6 +29,8 @@ export const DEFAULT_SETTINGS: Settings = {
   wishEnd: '',
   wishOpen: true,
   openDecisions: {},
+  openSubjects: {},
+  slotsAt: {},
   planSize: 13,
 }
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  courseTime,
   levelName,
   nextLevel,
   NOTE_CATEGORIES,
@@ -148,7 +149,14 @@ function StudentForm({ id }: { id: string }) {
               <br />
               班別 : {cur.map((c) => c.code).join('、') || '—'}（{place}）
               <br />
-              報名時間 : {s.enroll}
+              {cur.map((c) => (
+                <span key={c.id} className="pcc">
+                  <span>課程 : {c.name}</span>
+                  <span>時間 : {courseTime(c)}</span>
+                  <span>教室 : {c.room || '未排教室'}</span>
+                </span>
+              ))}
+              報名時間 : <span className="nw">{s.enroll}</span>
             </p>
           </div>
           {/* 已結束的季別：欄位全部鎖住 */}
@@ -320,7 +328,7 @@ function StudentForm({ id }: { id: string }) {
                   value={forced.why}
                   maxLength={100}
                   aria-label="必排原因"
-                  placeholder="原因，例如：醫療－每週三下午復健"
+                  placeholder="例如：每週三下午復健"
                   onChange={(e) => setForced({ ...forced, why: e.target.value })}
                 />
               </div>

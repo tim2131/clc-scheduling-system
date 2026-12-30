@@ -1,4 +1,4 @@
-// 六種匯入資料的欄位、範例與檢查規則。電子郵件、電話、護照／居留證等個資欄位一律略過，不讀取也不上傳
+// 七種匯入資料的欄位、範例與檢查規則。電子郵件、電話、護照／居留證等個資欄位一律略過，不讀取也不上傳
 import {
   CLASS_MAX,
   conflicts,
@@ -7,6 +7,7 @@ import {
   NO_LEVEL,
   slotCodesOf,
   slotStart,
+  slotTag,
   SPECIAL_STATUSES,
   subjectKind,
   TOUR_MAX,
@@ -333,6 +334,59 @@ const renew: ImportType<'renew'> = {
     ),
 }
 
+/* ---------- 時段意願 ---------- */
+const slots: ImportType<'slots'> = {
+  kind: 'slots',
+  label: '學生時段意願',
+  hint: '新生、舊生都可以。以學號對到這一季的學生，更新想上的時段，匯入後就能看每個時段的人數、決定開幾班。',
+  page: '時段意願與開班',
+  to: '/students/compare',
+  fields: [
+    { key: 'id', label: '學號', match: /student\s*id|學號|^id$/i, required: true },
+    { key: 'code', label: '想上的時段', match: /time|code|時段/i, required: true },
+  ],
+  template: {
+    header: ['學號', '中文姓名', '編號時段'],
+    rows: [
+      ['S1150201', '王小華', '1'],
+      ['S1150202', '陳大文', '10:00-12:00'],
+    ],
+  },
+  sample: (d) => {
+    const seated = new Set(d.list.flatMap((c) => c.students))
+    const free = d.students.filter((s) => s.active && !seated.has(s.id))
+    const l = [...free.filter((s) => s.type === 'new').slice(0, 5), ...free.filter((s) => s.type !== 'new').slice(0, 4)]
+    const other = (c: string) => (c === '1' ? '2' : '1')
+    return {
+      name: `${d.term}時段意願（範例）.xlsx`,
+      header: ['學號', '中文姓名', '編號時段'],
+      rows: [
+        ...l.map((s, i) => [s.id, s.zh, i % 2 ? other(s.code) : s.code]),
+        ['S1159997', '查無此人', '1'],
+        ...(free[30] ? [[free[30].id, free[30].zh, '5']] : []),
+        ...(free[31] ? [[free[31].id, free[31].zh, '']] : []),
+      ],
+    }
+  },
+  check: (v, d) =>
+    [
+      v.id && !d.sById(v.id) && `${d.term}查無此學號`,
+      v.code && slotsIn(v.code, d)?.length !== 1 && '時段須為 1–4，或上課時間（例如 10:00-12:00）',
+    ]
+      .filter(Boolean)
+      .join('、'),
+  toRow: (v, d) => ({ id: v.id!, code: slotsIn(v.code!, d)![0] as '1' }),
+  notes: (rows, d) =>
+    new Map(
+      rows.map((r) => {
+        const s = d.sById(r.v.id!)!
+        const code = slotsIn(r.v.code!, d)![0]!
+        const text = s.code === code ? '和原本相同' : `${slotTag(s.code)} 改成 ${slotTag(code)}`
+        return [r.line, { text }]
+      }),
+    ),
+}
+
 /* ---------- 開課總表 ---------- */
 const DAY_CHARS = '一二三四五六日'
 /** 週一至週五、一三五、1-5、一、三 → [1, 3]；看不懂回傳 null */
@@ -509,11 +563,12 @@ const courses: ImportType<'courses'> = {
   },
 }
 
-const IMPORT_TYPES = { renew, students, scores, courses, teachers, rooms }
-/** 遊學團不分級，不匯入分級測驗成績；續讀調查只有四季班有，每一季各自匯入 */
+const IMPORT_TYPES = { renew, students, slots, scores, courses, teachers, rooms }
+/** 遊學團不分級、照團別上課，不匯入分級測驗成績和時段意願；續讀調查只有四季班有，每一季各自匯入 */
 export const importTypesOf = (d: Data) =>
   Object.values(IMPORT_TYPES).filter(
-    (t) => !(t.kind === 'scores' && d.program === 'tour') && !(t.kind === 'renew' && d.program !== 'reg'),
+    (t) =>
+      !(['scores', 'slots'].includes(t.kind) && d.program === 'tour') && !(t.kind === 'renew' && d.program !== 'reg'),
   ) as ImportType[]
 
 export interface CheckedRow {

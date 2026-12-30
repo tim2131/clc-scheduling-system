@@ -4,11 +4,20 @@ import { courseTime, DEFAULT_REPEAT, importSchemas, scoreLevel, subjectKind, typ
 import { exec, pool, q, tx, type Db } from '../db/pool'
 import { audit } from '../lib/audit'
 import { conflict, notFound } from '../lib/errors'
+import { sandboxNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body } from '../middleware/validate'
 import { insertCourses } from '../services/courses'
 import { assertRefs } from '../services/refs'
-import { loadCourses, loadRooms, loadStudents, loadSubjects, loadTeachers, pickOpenTerm } from '../services/repo'
+import {
+  loadCourses,
+  loadRooms,
+  loadSettings,
+  loadStudents,
+  loadSubjects,
+  loadTeachers,
+  pickOpenTerm,
+} from '../services/repo'
 import { insertStudent } from '../services/students'
 import { addMissing } from '../services/subjects'
 
@@ -22,6 +31,7 @@ const LABEL: Record<ImportKind, string> = {
   scores: '學生測驗成績',
   courses: '開課總表',
   renew: '續讀調查結果',
+  slots: '學生時段意願',
 }
 
 /** 編號已存在就整批不匯入，避免只匯進一半 */
@@ -121,6 +131,26 @@ importRouter.post('/:kind', async (req, res) => {
       count = rows.length
       const n = (k: string) => rows.filter((r) => r.renew === k).length
       detail = `：確定續讀 ${n('確定續讀')}、不續讀 ${n('不續讀')}、未回覆 ${n('未回覆')}`
+    } else if (kind === 'slots') {
+      // 新生、舊生都可以：用學號對到這一季的報名資料，只更新想上的時段
+      const { rows } = body(req, importSchemas.slots)
+      if (rows.some((r, i) => rows.findIndex((x) => x.id === r.id) !== i)) throw conflict('檔案裡有重複的學號')
+      const here = new Set((await loadStudents(conn, sbx, term.id)).map((s) => s.id))
+      const miss = rows.find((r) => !here.has(r.id))
+      if (miss) throw notFound(`${term.id}查無學號 ${miss.id}`)
+      for (const code of new Set(rows.map((r) => r.code)))
+        await exec(
+          conn,
+          'UPDATE enrollments SET slot_code = ? WHERE sandbox_id = ? AND term_id = ? AND student_id IN (?)',
+          [code, sbx, term.id, rows.filter((r) => r.code === code).map((r) => r.id)],
+        )
+      const at = { ...(await loadSettings(conn, sbx)).slotsAt, [term.id]: sandboxNow(req.sandbox!).slice(0, 16) }
+      await exec(
+        conn,
+        'INSERT INTO settings (sandbox_id, k, v) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)',
+        [sbx, 'slotsAt', JSON.stringify(at)],
+      )
+      count = rows.length
     } else if (kind === 'courses') {
       // 清單沒有的課程名稱先加進去；有上課時間的列建立成草稿，排好學生再發布
       const { rows } = body(req, importSchemas.courses)
@@ -166,16 +196,17 @@ importRouter.post('/:kind', async (req, res) => {
     await audit(
       req,
       '匯入',
-      `${LABEL[kind]} ${count} 筆${['students', 'scores', 'courses', 'renew'].includes(kind) ? `・${term.id}` : ''}${detail}`,
+      `${LABEL[kind]} ${count} 筆${['students', 'scores', 'courses', 'renew', 'slots'].includes(kind) ? `・${term.id}` : ''}${detail}`,
       conn,
     )
   })
-  const [students, teachers, rooms, courses, subjects] = await Promise.all([
+  const [students, teachers, rooms, courses, subjects, settings] = await Promise.all([
     loadStudents(pool, sbx, term.id),
     loadTeachers(pool, sbx),
     loadRooms(pool, sbx),
     loadCourses(pool, sbx),
     loadSubjects(pool, sbx),
+    loadSettings(pool, sbx),
   ])
-  res.status(201).json({ count, students, teachers, rooms, courses, subjects })
+  res.status(201).json({ count, students, teachers, rooms, courses, subjects, settings })
 })

@@ -168,13 +168,20 @@ adminRouter.get('/logs', requireRole('admin'), async (req, res) => {
 })
 
 adminRouter.patch('/settings', requireRole('admin'), async (req, res) => {
-  const { openDecisions, ...v } = body(req, settingsPatchSchema)
+  const { openDecisions, openSubjects, ...v } = body(req, settingsPatchSchema)
   const sbx = req.sandbox!.id
   const entries = Object.entries(v)
   if (openDecisions) {
     // 只更新有帶的時段；空字串代表改回「尚未決定」
-    const all = { ...(await loadSettings(pool, sbx)).openDecisions, ...openDecisions }
+    const old = await loadSettings(pool, sbx)
+    const all = { ...old.openDecisions, ...openDecisions }
     entries.push(['openDecisions', Object.fromEntries(Object.entries(all).filter(([, d]) => d))] as never)
+    // 課程名稱只跟著「開幾班」的決定走；改成不開班、併入或清除就一起拿掉
+    const names = { ...old.openSubjects, ...openSubjects }
+    entries.push([
+      'openSubjects',
+      Object.fromEntries(Object.entries(names).filter(([k]) => /^\d$/.test(all[k] ?? ''))),
+    ] as never)
   }
   if (entries.length)
     await exec(pool, 'INSERT INTO settings (sandbox_id, k, v) VALUES ? ON DUPLICATE KEY UPDATE v = VALUES(v)', [

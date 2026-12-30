@@ -1,7 +1,7 @@
 // Excel 批次匯入：選類型 → 上傳 → 對映欄位 → 檢查 → 只匯入正確的資料
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import type { Course, Room, Student, Subject, Teacher } from '@sched/shared'
+import type { Course, Room, Settings, Student, Subject, Teacher } from '@sched/shared'
 import { api } from '../../lib/api'
 import { downloadXlsx, type Cell } from '../../lib/export'
 import { run, useData, usePatch, withTerm } from '../../state/data'
@@ -166,6 +166,7 @@ function ImportFlow({
         rooms: Room[]
         courses: Course[]
         subjects: Subject[]
+        settings: Settings
       }>(withTerm('/import/' + t.kind, d.term), { rows: good.map((x) => t.toRow(x.v, d)) }),
     )
     setBusy(false)
@@ -176,6 +177,7 @@ function ImportFlow({
     patch.rooms(r.rooms)
     patch.courses(r.courses)
     patch.subjects(r.subjects)
+    patch.settings(r.settings)
     toast(`已匯入 ${r.count} 筆${t.label}${bad ? `，${bad} 筆錯誤未匯入` : ''}`)
   }
 

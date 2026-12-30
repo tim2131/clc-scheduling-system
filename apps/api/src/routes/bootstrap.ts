@@ -98,7 +98,7 @@ bootstrapRouter.get('/bootstrap', async (req, res) => {
     rooms,
     headcount,
     subjects,
-    settings: admin ? settings : { ...settings, openDecisions: {} },
+    settings: admin ? settings : { ...settings, openDecisions: {}, openSubjects: {} },
     ignored,
     placers,
     requests,

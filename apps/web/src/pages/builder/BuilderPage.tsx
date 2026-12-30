@@ -20,7 +20,7 @@ import {
   NO_LEVEL,
   overlap,
   slotCodesOf,
-  slotLabel,
+  slotShort,
   slotsOf,
   slotTag,
   STUDENT_SORTS,
@@ -753,7 +753,7 @@ function BuilderPage() {
         <Icon n="info" c="#4a5b66" />
         <div>
           <b>
-            已從「時段意願與開班」帶入：{level}級・{slotCodesOf(d.program)[k]}・{multi} 班
+            已從「時段意願與開班」帶入：{level}級・{b.subject}・{slotCodesOf(d.program)[k]}・{multi} 班
           </b>
           <br />
           學生列表已篩選好想上這個時段的學生{r.from.length > 0 && `（含${r.from.map(slotTag).join('、')} 併入）`}。
@@ -1123,7 +1123,7 @@ function BuilderPage() {
           items={[
             ALL,
             ...(f.code.includes(',') ? [[f.code, f.code.split(',').map(slotTag).join('＋')] as const] : []),
-            ...Object.keys(slotCodesOf(d.program)).map((k) => [k, slotLabel(k, d.program)] as const),
+            ...Object.keys(slotCodesOf(d.program)).map((k) => [k, slotShort(k, d.program)] as const),
           ]}
         />,
       )}

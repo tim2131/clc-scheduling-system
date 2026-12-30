@@ -278,6 +278,8 @@ export const importSchemas = {
   ),
   // 續讀調查結果：用學號對到這一季的學生，更新續讀意願和下一季的時段志願序
   renew: importRows(z.object({ id: id(12), renew: z.enum(['確定續讀', '未回覆', '不續讀']), prefs: slotPrefs })),
+  // 學生時段意願：用學號對到這一季的學生，更新想上的時段
+  slots: importRows(z.object({ id: id(12), code: z.enum(SLOT_KEYS) })),
   // 開課總表：每一列都有課程名稱；plan 有值的列同時建立課程（草稿），沒有就只加進課程名稱清單
   courses: importRows(
     z.object({
@@ -329,6 +331,8 @@ export const settingsPatchSchema = z
     planSize: z.union([z.literal(6), z.literal(8), z.literal(10), z.literal(13)]),
     /** 時段意願與開班的決定：{ "季別|級數|時段": 決定 }；空字串 = 清除 */
     openDecisions: z.record(z.string().max(40), z.string().regex(/^([1-4]|x|m[1-4]|)$/, '開班決定不正確')),
+    /** 要開的課程名稱，和 openDecisions 用同一個鍵 */
+    openSubjects: z.record(z.string().max(40), subjectName),
   })
   .partial()
 

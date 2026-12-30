@@ -5,6 +5,7 @@ import {
   MAX_PARALLEL,
   NO_LEVEL,
   overlap,
+  planKey,
   planRow,
   slotOf,
   slotStart,
@@ -139,11 +140,25 @@ export function initB(d: Data, q: URLSearchParams): B {
     const r = planOf(d, level, code)
     b.plan = { level, code }
     b.level = level
+    b.subject = planSubject(d, level, code)
     b.start = slotStart(code, d.program)
     b.classes = Array.from({ length: Math.max(1, Math.min(MAX_PARALLEL, r.need || 1)) }, emptyClass)
     b.sf = { ...b.sf, level, code: [code, ...r.from].join() }
   }
   return b
+}
+/** 這個時段要開的課程名稱：老師選過就用選的，沒選過先帶已開班的課程，再來是同級最常開的課程 */
+export function planSubject(d: Data, level: string, code: string) {
+  const names = subjectsOf(d, '小班')
+  const same = d.list.filter((c) => c.type !== '選修' && c.level === level)
+  const count = (n: string) => same.filter((c) => c.name === n).length
+  return (
+    [
+      d.settings.openSubjects[planKey(d.term, level, code)],
+      planOf(d, level, code).open[0]?.name,
+      [...names].sort((a, b) => count(b) - count(a))[0],
+    ].find((n) => n && names.includes(n)) ?? ''
+  )
 }
 export const planOf = (d: Data, level: string, code: string) =>
   planRow(level, code, {
