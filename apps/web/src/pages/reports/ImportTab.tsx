@@ -353,7 +353,7 @@ function ImportFlow({
             </div>
           )}
           <div className="scroll">
-            <table className="tbl">
+            <table className="tbl tight">
               <thead>
                 <tr>
                   <th>行數</th>

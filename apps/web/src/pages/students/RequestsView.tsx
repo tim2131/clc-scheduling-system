@@ -145,7 +145,7 @@ export function RequestsView() {
         待審核 <b>{pending.length}</b> 筆・共 {list.length} 筆
       </p>
       <div className="scroll">
-        <table className="tbl" id="reqTable">
+        <table className="tbl tight" id="reqTable">
           <thead>
             <tr>
               <th>申請時間</th>

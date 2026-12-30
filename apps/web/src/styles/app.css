@@ -9207,3 +9207,41 @@ html.dz .rpr .rplb {
     grid-column: span 2;
   }
 }
+
+/* ---------- 小筆電：欄位多的表格收緊間距、文字換行，不用左右捲 ---------- */
+@media (min-width: 1100px) and (max-width: 1320px) {
+  html.dz .tbl.tight th,
+  html.dz .tbl.tight td {
+    padding-left: 8px;
+    padding-right: 8px;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  html.dz .tbl.tight th {
+    word-break: normal;
+  }
+  html.dz .tbl.tight .nw,
+  html.dz .tbl.tight .mono {
+    white-space: nowrap;
+  }
+  html.dz .tbl.tight .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  html.dz:lang(en) .tbl.ltbl th,
+  html.dz:lang(en) .tbl.ltbl td {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+  html.dz:lang(en) .tbl.ltbl .pill,
+  html.dz:lang(en) .tbl.ltbl .chip {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+  html.dz:lang(en) .tbl.seatb th,
+  html.dz:lang(en) .tbl.seatb td {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
