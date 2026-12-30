@@ -11,7 +11,7 @@ import { insertHolidays } from './repo'
 import seed from '../db/seed.json' with { type: 'json' }
 
 /** 示範資料結構有變時加一：帶著舊版沙盒回來的訪客會自動換到新的示範環境 */
-export const SEED_VERSION = 4
+export const SEED_VERSION = 5
 
 export const BCRYPT_COST = config.isTest ? 4 : 12
 
@@ -84,6 +84,12 @@ export async function seedSandbox(conn: PoolConnection, sandbox: Pick<Sandbox, '
     'rooms',
     ['sandbox_id', 'id', 'name', 'cap', 'bld', 'equipment', 'open_hours', 'status'],
     seed.rooms.map((r) => [sbx, r.id, r.name, r.cap, r.bld, j(r.eq), r.open, r.st]),
+  )
+  await bulk(
+    conn,
+    'room_loans',
+    ['sandbox_id', 'room_id', 'start_date', 'end_date', 'from_hour', 'to_hour', 'borrower', 'reason'],
+    seed.loans.map((l) => [sbx, l.room, l.start, l.end, l.from, l.to, l.who, l.why]),
   )
   await bulk(
     conn,
@@ -356,6 +362,7 @@ export async function createSandbox(ip: string): Promise<Sandbox> {
 
 const CHILD_TABLES = [
   'notices',
+  'room_loans',
   'holidays',
   'student_requests',
   'ignored_issues',

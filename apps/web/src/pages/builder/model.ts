@@ -1,10 +1,10 @@
 // 建立／編輯課程的表單狀態與推導（不含畫面）
 import {
   CLASS_MAX,
+  fitRepeat,
   LEVELS,
   MAX_PARALLEL,
   NO_LEVEL,
-  overlap,
   planKey,
   planRow,
   slotOf,
@@ -17,7 +17,9 @@ import {
   type CourseType,
   type Repeat,
 } from '@sched/shared'
+import { ymd } from '../../lib/date'
 import type { Data } from '../../state/data'
+import { CAL, monOf } from '../calendar/calendarUtil'
 
 export interface Cls {
   id?: string
@@ -42,6 +44,8 @@ export interface B {
   start: number
   dur: number
   rule: Repeat['rule']
+  /** 開始日期，預設是開課日 */
+  from: string
   endMode: 'until' | 'count'
   until: string
   count: number
@@ -71,6 +75,7 @@ export function newB(d: Data): B {
     start: tour ? 9 : 10,
     dur: tour ? 3 : 2,
     rule: '每週',
+    from: d.cur.start,
     endMode: 'until',
     until: d.cur.end,
     count: d.cur.weeks,
@@ -90,6 +95,7 @@ export function loadB(d: Data, id: string): B | null {
   if (!c) return null
   const group = c.grp ? d.list.filter((x) => x.grp === c.grp) : [c]
   const b = newB(d)
+  const rp = fitRepeat(c.repeat, d.cur)
   return {
     ...b,
     editIds: group.map((x) => x.id),
@@ -100,10 +106,11 @@ export function loadB(d: Data, id: string): B | null {
     days: [...c.days],
     start: c.start,
     dur: c.dur,
-    rule: c.repeat.rule,
-    endMode: c.repeat.count ? 'count' : 'until',
-    until: c.repeat.until ?? d.cur.end,
-    count: c.repeat.count ?? d.cur.weeks,
+    rule: rp.rule,
+    from: rp.from ?? d.cur.start,
+    endMode: rp.count ? 'count' : 'until',
+    until: rp.until ?? d.cur.end,
+    count: rp.count ?? d.cur.weeks,
     cap: c.cap,
     classes: group.map((x) => ({
       id: x.id,
@@ -175,7 +182,7 @@ export const levelOf = (b: B) => (b.type === '選修' ? '—' : b.level)
 
 /** 同一段時間的其他課（含日期重疊的其他類別），用來標示老師、教室是否被占用 */
 export const busyCourses = (d: Data, b: B): Course[] =>
-  [...d.list, ...d.others].filter((c) => !b.editIds.includes(c.id) && overlap(c, b))
+  [...d.list, ...d.others].filter((c) => !b.editIds.includes(c.id) && d.clash(c, slotOfB(d, b)))
 
 /** 班別代碼：同時段、同級數已經有班時，編號接續下去（已有 A1-1～A1-3，新的是 A1-4） */
 export function classCode(d: Data, b: B, i: number, n = b.classes.length) {
@@ -191,9 +198,24 @@ export function classCode(d: Data, b: B, i: number, n = b.classes.length) {
   return b.level + slotOf(b.start) + (n + had > 1 ? '-' + (i + 1 + had) : '')
 }
 
-/** 重複設定：結束日就是季末時存 null，之後改季別行事曆會跟著變 */
+/** 重複設定：開始、結束日就是開課日和季末時存 null，之後改季別行事曆會跟著變 */
 export const repeatOf = (d: Data, b: B): Repeat => ({
   rule: b.rule,
+  from: b.from && b.from !== d.cur.start ? b.from : null,
   until: b.rule !== '不重複' && b.endMode === 'until' && b.until !== d.cur.end ? b.until : null,
   count: b.rule !== '不重複' && b.endMode === 'count' ? b.count : null,
 })
+/** 目前設定的季別、上課日、時間與重複方式，用來和其他課比對 */
+export const slotOfB = (d: Data, b: B) => ({
+  term: d.term,
+  days: b.days,
+  start: b.start,
+  dur: b.dur,
+  repeat: repeatOf(d, b),
+})
+/** 換重複方式：只上一週的課，預設排在行事曆剛剛看的那一週 */
+export function pickRule(d: Data, b: B, rule: Repeat['rule']): Partial<B> {
+  const seen = CAL.anchor && CAL.term === d.term ? ymd(monOf(new Date(CAL.anchor))) : ''
+  const from = rule === '不重複' && b.from === d.cur.start && seen > d.cur.start && seen <= d.cur.end ? seen : b.from
+  return { rule, from, ...(rule !== '不重複' && b.until < from ? { until: d.cur.end } : {}) }
+}

@@ -8,7 +8,10 @@ import {
   coursePatchSchema,
   courseTime,
   draftMissing,
+  fitRepeat,
+  repeatError,
   transferSchema,
+  type Course,
 } from '@sched/shared'
 import { exec, pool, q, tx, type Db } from '../db/pool'
 import { audit } from '../lib/audit'
@@ -17,7 +20,7 @@ import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
 import { insertCourse, setStudents, updateCourse } from '../services/courses'
 import { notify } from '../services/notices'
-import { assertOpen, loadCourses, loadTerms } from '../services/repo'
+import { assertOpen, loadCourses, loadHolidays, loadTerms } from '../services/repo'
 import { assertEnrolled, assertRefs } from '../services/refs'
 import type { Sandbox } from '../services/sandbox'
 import { assertCourseNames } from '../services/subjects'
@@ -27,12 +30,26 @@ coursesRouter.use(requireRole('admin'))
 
 /** 寫入後回傳全部課程與新產生的衝突，前端直接更新畫面 */
 async function result(sbx: string, touched: string[]) {
-  const [courses, terms] = await Promise.all([loadCourses(pool, sbx), loadTerms(pool, sbx)])
+  const [courses, terms, off] = await Promise.all([
+    loadCourses(pool, sbx),
+    loadTerms(pool, sbx),
+    loadHolidays(pool, sbx),
+  ])
   const set = new Set(touched)
-  const warnings = conflicts(courses, terms)
+  const warnings = conflicts(courses, terms, off)
     .filter((c) => set.has(c.a.id) || set.has(c.b.id))
     .map((c) => ({ a: c.a.id, b: c.b.id, kind: c.kind, codes: [c.a.code, c.b.code] }))
   return { courses, warnings }
+}
+
+/** 重複設定要在季別期間內，而且至少有一個上課日 */
+async function assertRepeat(db: Db, sbx: string, list: Pick<Course, 'term' | 'days' | 'repeat'>[]) {
+  const [terms, off] = await Promise.all([loadTerms(db, sbx), loadHolidays(db, sbx)])
+  for (const c of list) {
+    const t = terms.find((x) => x.id === c.term)
+    const bad = t && repeatError(c, t, off)
+    if (bad) throw badRequest(bad[1])
+  }
 }
 
 const refsOf = (list: { teacher: string; room: string }[]) => ({
@@ -70,6 +87,7 @@ coursesRouter.post('/', async (req, res) => {
       )
     }
     await assertRefs(conn, sbx, refsOf(courses))
+    await assertRepeat(conn, sbx, courses)
     await assertCourseNames(conn, sbx, courses)
     const out: string[] = []
     for (const c of courses) out.push(await insertCourse(conn, sbx, c))
@@ -103,6 +121,7 @@ coursesRouter.put('/group', async (req, res) => {
       before.map((c) => c.name),
     )
     await assertRefs(conn, sbx, refsOf(courses))
+    await assertRepeat(conn, sbx, courses)
     await assertEnrolled(
       conn,
       sbx,
@@ -185,13 +204,18 @@ coursesRouter.patch('/:id', async (req, res) => {
   await tx(async (conn) => {
     const before = (await loadCourses(conn, sbx)).find((c) => c.id === id)
     if (!before) throw notFound('找不到這門課程')
-    assertOpen(await loadTerms(conn, sbx), before.term, req.sandbox!)
+    const terms = await loadTerms(conn, sbx)
+    assertOpen(terms, before.term, req.sandbox!)
     const next = { ...before, ...patch }
     if (next.start + next.dur > 18) patch.dur = next.dur = 18 - next.start
     if (before.type === '選修') delete patch.students
     if (next.status === '正常' && (!next.teacher || !next.room)) throw badRequest('已發布的課程要有教師和教室')
     await assertCourseNames(conn, sbx, [next], [before.name])
     await assertRefs(conn, sbx, refsOf([{ teacher: patch.teacher ?? '', room: patch.room ?? '' }]))
+    if (patch.repeat || patch.days) {
+      const t = terms.find((x) => x.id === before.term)!
+      await assertRepeat(conn, sbx, [patch.repeat ? next : { ...next, repeat: fitRepeat(next.repeat, t) }])
+    }
     if (patch.students) await assertEnrolled(conn, sbx, before.term, patch.students)
     await updateCourse(conn, sbx, id, patch)
     const moved = !!patch.days || patch.start !== undefined || patch.dur !== undefined

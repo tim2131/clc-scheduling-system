@@ -106,6 +106,7 @@ export function RoomCard({
   b,
   used,
   usedIn,
+  lent,
   onRemove,
 }: {
   r: Room
@@ -113,6 +114,8 @@ export function RoomCard({
   used?: Course
   /** 這次一起開的其他班已經用了這間 */
   usedIn?: string
+  /** 上課期間有借用 */
+  lent?: boolean
   onRemove?: () => void
 }) {
   return (
@@ -144,6 +147,13 @@ export function RoomCard({
         <div className="tags">
           <span className="chip red">
             <Icon n="warn" /> 此時段已被 {used.code} 使用
+          </span>
+        </div>
+      )}
+      {lent && (
+        <div className="tags">
+          <span className="chip amb">
+            <Icon n="warn" /> 上課期間有借用
           </span>
         </div>
       )}

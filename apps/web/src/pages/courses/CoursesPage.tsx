@@ -243,7 +243,23 @@ export default function CoursesPage() {
             patch.courses(r.courses)
             if (r.warnings.length) {
               openConflicts('衝堂提醒', `更換後有 ${r.warnings.length} 筆衝突：`, ids)
-            } else toast('已批次更換教室')
+              return
+            }
+            const lent = [...new Set(r.courses.filter((c) => ids.includes(c.id)).flatMap((c) => d.loanHits(c)))]
+            if (lent.length)
+              alertBox(
+                '教室已借出',
+                <>
+                  已更換教室，但會碰到 {lent.length} 筆借用，請通知借用單位改期或換教室：
+                  {lent.map((x) => (
+                    <span key={x}>
+                      <br />
+                      {x}
+                    </span>
+                  ))}
+                </>,
+              )
+            else toast('已批次更換教室')
           }}
         />
       ),

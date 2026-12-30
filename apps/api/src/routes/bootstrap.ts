@@ -7,6 +7,7 @@ import {
   loadHeadcount,
   loadHolidays,
   loadIgnored,
+  loadLoans,
   loadPlacers,
   loadRooms,
   loadSettings,
@@ -33,12 +34,12 @@ const loadPwRequests = async (sbx: string) =>
   ).map((u) => u.name)
 
 /** 只有老師身分時：自己的課，加上和自己衝堂的課（去掉學生名單），其餘不回傳。草稿還沒發布，一律看不到 */
-function onlyMine(all: Course[], terms: Bootstrap['terms'], teacherId: string | null) {
+function onlyMine(all: Course[], { terms, holidays }: Pick<Bootstrap, 'terms' | 'holidays'>, teacherId: string | null) {
   const open = all.filter((c) => c.status === '正常')
   const mine = open.filter((c) => c.teacher === teacherId)
   const ids = new Set(mine.map((c) => c.id))
   const hit = new Set(
-    conflicts(open, terms).flatMap((x) => (ids.has(x.a.id) ? [x.b.id] : ids.has(x.b.id) ? [x.a.id] : [])),
+    conflicts(open, terms, holidays).flatMap((x) => (ids.has(x.a.id) ? [x.b.id] : ids.has(x.b.id) ? [x.a.id] : [])),
   )
   return [...mine, ...open.filter((c) => hit.has(c.id) && !ids.has(c.id)).map((c) => ({ ...c, students: [] }))]
 }
@@ -65,6 +66,7 @@ bootstrapRouter.get('/bootstrap', async (req, res) => {
     headcount,
     pwRequests,
     holidays,
+    loans,
   ] = await Promise.all([
     loadTerms(pool, sbx),
     loadCourses(pool, sbx),
@@ -80,8 +82,9 @@ bootstrapRouter.get('/bootstrap', async (req, res) => {
     admin ? loadHeadcount(pool, sbx) : Promise.resolve([]),
     admin ? loadPwRequests(sbx) : Promise.resolve([]),
     loadHolidays(pool, sbx),
+    admin ? loadLoans(pool, sbx) : Promise.resolve([]),
   ])
-  const courses = seeAll ? allCourses : onlyMine(allCourses, terms, tid)
+  const courses = seeAll ? allCourses : onlyMine(allCourses, { terms, holidays }, tid)
   const mine = new Set(courses.flatMap((c) => (c.teacher === tid ? c.students : [])))
   const { username, name, roles, teacherId, mustChangePassword } = req.user!
   const data: Bootstrap = {
@@ -91,6 +94,7 @@ bootstrapRouter.get('/bootstrap', async (req, res) => {
     terms,
     term,
     holidays,
+    loans,
     courses,
     // 其他老師的志願、時數只有管理者看得到
     teachers: admin ? allTeachers : allTeachers.filter((t) => t.id === tid),

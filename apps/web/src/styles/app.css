@@ -6920,8 +6920,8 @@ html.dz .gev.par .g4 {
 @media (min-width: 1100px) and (max-width: 1240px) {
   html.dz .rmtbl th,
   html.dz .rmtbl td {
-    padding-left: 6.5px;
-    padding-right: 6.5px;
+    padding-left: 6px;
+    padding-right: 6px;
   }
   html.dz .rmtbl .eqc {
     padding-left: 1px;
@@ -6939,7 +6939,7 @@ html.dz .gev.par .g4 {
     display: none;
   }
   html.dz .rmtbl .use .bar {
-    width: 90px;
+    width: 84px;
   }
   html.dz .rmtbl .use span {
     white-space: normal;
@@ -6952,6 +6952,29 @@ html.dz .gev.par .g4 {
     flex-direction: column;
     align-items: stretch;
     gap: 5px;
+  }
+}
+
+/* 英文字比較長：窄的電腦螢幕再縮一級，欄位才對得齊、操作按鈕不會被切掉 */
+@media (min-width: 1100px) and (max-width: 1240px) {
+  html.dz:lang(en) .rmtbl th,
+  html.dz:lang(en) .rmtbl td {
+    padding-left: 5px;
+    padding-right: 5px;
+    font-size: 14.5px;
+  }
+  html.dz:lang(en) .rmtbl .eqc {
+    padding-left: 0;
+    padding-right: 0;
+    font-size: 12.5px;
+  }
+  html.dz:lang(en) .rmtbl .pill {
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 13px;
+  }
+  html.dz:lang(en) .rmtbl .use .bar {
+    width: 74px;
   }
 }
 
@@ -8940,4 +8963,247 @@ html.dz .demoacc .btn.sm {
   font-size: 14px;
   line-height: 1.6;
   word-break: break-word;
+}
+
+/* ===== 教室借用 ===== */
+.lnhd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.lnhd h2 {
+  margin: 0;
+  min-width: 0;
+}
+.lntb {
+  table-layout: fixed;
+}
+.lntb th small,
+.lntb td small {
+  display: block;
+  font-weight: 400;
+  color: var(--mut);
+  line-height: 1.35;
+}
+.lntb th.now {
+  color: var(--or);
+}
+.lntb td {
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.lnd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  text-align: center;
+}
+.lni {
+  color: var(--ln-ink);
+  line-height: 1.4;
+}
+.lntb .lni small,
+.lntb .lnst {
+  color: var(--ln-ink);
+}
+:root {
+  --ln-class: #e3efee;
+  --ln-loan: #fbeed2;
+  --ln-bad: #fbe6e3;
+  --ln-ink: #6d4c00;
+}
+.lntb td.lnc,
+.lnlg i.lnc {
+  background: var(--ln-class);
+}
+.lntb td.lnl,
+.lnlg i.lnl {
+  background: var(--ln-loan);
+}
+.lntb td.lnx,
+.lnlg i.lnx {
+  background: var(--ln-bad);
+}
+.lntb td.lns,
+.lnlg i.lns {
+  background: repeating-linear-gradient(135deg, #eceff1 0 8px, #f5f7f8 8px 16px);
+}
+.lnlg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 12px;
+  color: var(--slate);
+}
+.lnlg span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lnlg i {
+  width: 18px;
+  height: 14px;
+  border: 1px solid var(--c-cyan-145);
+  border-radius: 3px;
+}
+.lnh3 {
+  margin: 28px 0 12px;
+  padding-top: 22px;
+  border-top: 1px solid var(--c-cyan-145);
+}
+.lntm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+.lntm i {
+  font-style: normal;
+  color: var(--mut);
+}
+.lnmsg {
+  margin-top: 16px;
+}
+.gnav.lnnav,
+html.dz .gnav.lnnav {
+  padding: 0;
+  margin: 0 0 12px;
+}
+.lntb .lnd div,
+.lntb .lnd small {
+  white-space: normal;
+}
+/* 小筆電：操作按鈕上下排，不會超出表格 */
+@media (min-width: 1100px) and (max-width: 1320px) {
+  html.dz .lnrec th,
+  html.dz .lnrec td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  html.dz .lnrec td:nth-child(4),
+  html.dz .lnrec td:nth-child(5) {
+    max-width: 170px;
+    white-space: normal;
+  }
+  html.dz .lnrec .ops {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+}
+/* 平板、手機一間教室一張卡片：同一天的課排成一行，放不下才換行 */
+@media (max-width: 1099px) {
+  .lnd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    text-align: left;
+  }
+  .lni {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 6px;
+    align-items: baseline;
+  }
+  #loans .lntb td[data-l] {
+    margin-bottom: 3px;
+    padding-right: 8px;
+    padding-left: 92px;
+    text-align: left;
+    border-radius: 4px;
+  }
+  #loans .lntb td[data-l]::before {
+    left: 8px;
+  }
+  .lnrec .opc > .muted {
+    display: none;
+  }
+}
+.lnalt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  align-items: baseline;
+  margin-top: 4px;
+}
+@media (max-width: 760px) {
+  .lnhd .btn {
+    width: 100%;
+  }
+}
+
+/* ---------- 重複設定 ---------- */
+.bform .rplb {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+html.dz .bform .rplb {
+  font-size: 24px;
+}
+/* 實際上課的日期和天數 */
+.rps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: center;
+  min-height: 38px;
+  line-height: 1.4;
+}
+.rps b {
+  white-space: nowrap;
+}
+.rps span {
+  color: var(--slate);
+}
+.rps .rpx {
+  color: var(--red);
+  font-weight: 600;
+}
+html.dz .rps {
+  min-height: 40px;
+  font-size: 19px;
+}
+/* 編輯課程：接在上課時間下面，一行四欄 */
+.rpr {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 180px) minmax(0, 230px) minmax(0, 1.4fr) minmax(0, 1.4fr);
+  gap: 10px 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.rpr .fld {
+  margin: 0;
+}
+.rpr .fld > label,
+.rpr .rplb,
+html.dz .rpr .fld > label,
+html.dz .rpr .rplb {
+  display: block;
+  margin: 0 0 5px;
+  color: var(--slate);
+  font-size: 0.9em;
+  font-weight: 400;
+}
+.ctpanel.tmp .rpr .pair {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+@media (max-width: 1099px) {
+  .rpr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .rpr {
+    gap: 12px;
+  }
+  .rpr .rpend,
+  .rpr .fld:last-child {
+    grid-column: span 2;
+  }
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { conflictLabel, STUDENT_TYPES, type StudentType } from '@sched/shared'
+import { conflictLabel, loanConflicts, loanTime, offShort, STUDENT_TYPES, type StudentType } from '@sched/shared'
 import { api } from '../lib/api'
 import { fmtDate, greet } from '../lib/date'
 import type { IconName } from '../lib/icons'
@@ -156,6 +156,29 @@ function Todos() {
           </div>
         ))}
         {cf.length > 4 && <div>…等 {cf.length} 筆</div>}
+      </Todo>,
+    )
+  const lent = loanConflicts(d, d.today)
+  if (lent.length)
+    list.push(
+      <Todo
+        key="loan"
+        cls="red"
+        icon="school"
+        color="#b83a2e"
+        title={`教室借用和課程衝突 ${lent.length} 筆`}
+        actions={
+          <Link className="btn sm red" to="/rooms">
+            前往教室管理
+          </Link>
+        }
+      >
+        {lent.slice(0, 4).map(({ loan, c }) => (
+          <div
+            key={loan.id}
+          >{`${offShort(loan)} ${loanTime(loan)}・${loan.room} 借給${loan.who}，和 ${c.code} 衝突`}</div>
+        ))}
+        {lent.length > 4 && <div>…等 {lent.length} 筆</div>}
       </Todo>,
     )
   if (d.program === 'reg' && !d.after)

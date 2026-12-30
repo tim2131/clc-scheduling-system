@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  classDates,
+  fitRepeat,
+  moveHits,
+  repeatError,
   canTeach,
   conflictKey,
   conflicts,
@@ -11,6 +15,11 @@ import {
   fixedHolidays,
   forcedOk,
   heat,
+  loanBlocks,
+  loanConflicts,
+  loanHits,
+  loanRooms,
+  loanState,
   lowClass,
   moveConflicts,
   nextCode,
@@ -25,6 +34,7 @@ import {
   planRow,
   recode,
   repeatText,
+  roomHours,
   slotOf,
   studentIssues,
   teacherHours,
@@ -40,7 +50,7 @@ import {
   yearDraft,
   yearError,
 } from '../src'
-import type { Course, Student, Term } from '../src'
+import type { Course, Loan, Room, Student, Term } from '../src'
 
 const WD = [1, 2, 3, 4, 5]
 const mk = (id: string, o: Partial<Course> = {}): Course => ({
@@ -54,7 +64,7 @@ const mk = (id: string, o: Partial<Course> = {}): Course => ({
   dur: 2,
   cap: 13,
   students: [],
-  repeat: { rule: '每週', until: null, count: null },
+  repeat: { rule: '每週', from: null, until: null, count: null },
   status: '正常',
   teacher: 'T001',
   room: 'R1',
@@ -126,7 +136,7 @@ describe('時間', () => {
     expect(occursOn(c, '2026-12-07', W)).toBe(true)
     expect(occursOn(c, '2026-12-12', W)).toBe(false)
     expect(occursOn(c, '2027-02-22', W)).toBe(false)
-    const two = mk('C2', { days: [1], repeat: { rule: '每兩週', until: null, count: 2 } })
+    const two = mk('C2', { days: [1], repeat: { rule: '每兩週', from: null, until: null, count: 2 } })
     expect(['2026-12-07', '2026-12-14', '2026-12-21', '2027-01-04'].map((d) => occursOn(two, d, W))).toEqual([
       true,
       false,
@@ -134,7 +144,48 @@ describe('時間', () => {
       false,
     ])
     expect(weekNo('2026-12-21', W.start)).toBe(3)
-    expect(repeatText(c.repeat, W)).toBe('每週重複，至 2027/02/19（共 10 週）')
+    expect(repeatText(c, W)).toBe('每週重複，至 2027/02/19（共 10 週）')
+  })
+})
+
+describe('重複設定', () => {
+  const rp = (o: Partial<Course['repeat']>) => ({ rule: '每週', from: null, until: null, count: null, ...o }) as const
+  const mon = (o: Partial<Course['repeat']>, id = 'C1') => mk(id, { days: [1], repeat: rp(o) })
+  it('只在設定的日期上課：隔週、重複次數、開始和結束日期', () => {
+    expect(classDates(mon({ rule: '每兩週', count: 2 }), W)).toEqual(['2026-12-07', '2026-12-21'])
+    expect(classDates(mon({ from: '2026-12-15', count: 2 }), W)).toEqual(['2026-12-21', '2026-12-28'])
+    expect(classDates(mon({ from: '2027-02-01', until: '2027-02-08' }), W)).toEqual(['2027-02-01', '2027-02-08'])
+    expect(classDates(mon({ rule: '不重複', from: '2027-01-04' }), W)).toEqual(['2027-01-04'])
+    // 開始日期不是上課日：從下一個上課日那一週算起
+    expect(classDates(mk('C1', { days: [1, 3], repeat: rp({ from: '2026-12-15', count: 1 }) }), W)).toEqual([
+      '2026-12-16',
+    ])
+  })
+  it('停課日不算上課日', () => {
+    const off = [{ start: '2026-12-21', end: '2026-12-25' }]
+    expect(classDates(mon({ rule: '每兩週', count: 2 }), W, off)).toEqual(['2026-12-07'])
+  })
+  it('隔週錯開的課不算衝堂，會碰到同一天才算', () => {
+    const a = mon({ rule: '每兩週' }, 'C1')
+    const b = mon({ rule: '每兩週', from: '2026-12-14' }, 'C2')
+    expect(conflicts([a, b], [W])).toHaveLength(0)
+    expect(conflicts([a, mon({}, 'C3')], [W]).length).toBeGreaterThan(0)
+    expect(moveHits(a, { days: [1], start: 8, dur: 2 }, [b], [W]).at).toHaveLength(0)
+    expect(moveHits(a, { days: [1], start: 8, dur: 2 }, [mon({}, 'C3')], [W]).room).toHaveLength(1)
+  })
+  it('說明文字', () => {
+    expect(repeatText(mon({ rule: '每兩週', count: 3 }), W)).toBe('每兩週重複，2026/12/07 開始，共 3 次')
+    expect(repeatText(mon({ until: '2027-01-08' }), W)).toBe('每週重複，2026/12/07 開始，直到 2027/01/08')
+    expect(repeatText(mon({ rule: '不重複', from: '2026-12-15' }), W)).toBe('不重複，只在 2026/12/21 當週上課')
+  })
+  it('不能儲存的設定', () => {
+    expect(repeatError(mon({}), W)).toBeNull()
+    expect(repeatError(mon({ from: '2027-03-01' }), W)?.[0]).toBe('from')
+    expect(repeatError(mon({ from: '2027-01-04', until: '2026-12-31' }), W)?.[0]).toBe('until')
+    expect(repeatError(mon({ from: '2027-02-16' }), W)?.[0]).toBe('rule')
+  })
+  it('季別日期改過以後，超出範圍的日期跟著季別', () => {
+    expect(fitRepeat(rp({ from: '2026-12-01', until: '2027-03-01' }), W)).toEqual(rp({}))
   })
 })
 
@@ -468,5 +519,80 @@ describe('停課日', () => {
     expect(fixedHolidays(2028, [{ start: '2027-12-20', end: '2028-01-02' }]).map((h) => h.start)).not.toContain(
       '2027-12-24',
     )
+  })
+})
+
+describe('教室借用', () => {
+  const W: Term = {
+    id: 'W',
+    program: 'reg',
+    year: 2027,
+    start: '2026-12-07',
+    end: '2027-02-19',
+    weeks: 11,
+    from: null,
+    en: '',
+    groups: [],
+  }
+  const room = (id: string, o: Partial<Room> = {}): Room => ({
+    id,
+    name: id + ' 教室',
+    cap: 20,
+    bld: '',
+    eq: [],
+    open: '週一至週五 08:00–18:00',
+    st: '正常',
+    ...o,
+  })
+  const loan = (o: Partial<Loan> = {}): Loan => ({
+    id: 1,
+    room: '301',
+    start: '2027-01-06',
+    end: '2027-01-06',
+    from: 13,
+    to: 15,
+    who: '圖書館',
+    why: '新書發表',
+    ...o,
+  })
+  const book = (
+    courses: Course[],
+    loans: Loan[] = [],
+    holidays = [{ id: 1, start: '2027-01-01', end: '2027-01-01', name: '元旦', en: '' }],
+  ) => ({
+    terms: [W],
+    courses,
+    holidays,
+    loans,
+    rooms: [room('301'), room('302'), room('303', { st: '維護中' })],
+  })
+  const c = mk('c1', { room: '301', start: 13, dur: 2 })
+
+  it('有課、已借出、維護中、不在開放時段都不能借，並列出可以改借的教室', () => {
+    expect(loanBlocks(book([]), loan())).toEqual([])
+    expect(loanBlocks(book([c]), loan())[0]).toContain('有課')
+    expect(loanBlocks(book([c]), loan({ from: 15, to: 17 }))).toEqual([])
+    expect(loanBlocks(book([], [loan({ id: 9 })]), loan({ from: 14, to: 16 }))[0]).toContain('已借給圖書館')
+    expect(loanBlocks(book([], [loan({ id: 9 })]), loan({ id: 9, to: 16 }), 9)).toEqual([])
+    expect(loanBlocks(book([]), loan({ room: '303' }))[0]).toContain('維護中')
+    // 1/9 是週六
+    expect(loanBlocks(book([]), loan({ start: '2027-01-09', end: '2027-01-09' }))[0]).toContain('開放使用時段')
+    expect(loanRooms(book([c]), loan()).map((r) => r.id)).toEqual(['302'])
+  })
+  it('停課日沒有課，可以借', () => {
+    expect(loanBlocks(book([c]), loan({ start: '2027-01-01', end: '2027-01-01' }))).toEqual([])
+  })
+  it('排課時提醒會碰到的借用；已經結束的不算', () => {
+    const b = book([], [loan(), loan({ id: 2, start: '2026-12-16', end: '2026-12-16' })])
+    expect(loanHits(b, c, W, '2026-12-30')).toEqual(['教室 301 在 1/6 13:00–15:00 已借給圖書館'])
+    expect(loanHits(b, { ...c, days: [1] }, W, '2026-12-30')).toEqual([])
+    expect(loanHits(b, { ...c, room: '302' }, W, '2026-12-30')).toEqual([])
+    expect(loanConflicts({ ...b, courses: [c] }, '2026-12-30').map((x) => x.loan.id)).toEqual([1])
+  })
+  it('狀態與開放時段', () => {
+    expect(loanState(loan(), '2027-01-06')).toBe('借用中')
+    expect(loanState(loan(), '2027-01-07')).toBe('已結束')
+    expect(roomHours('週一至週六 08:00–17:00')).toEqual({ a: 1, z: 6, from: 8, to: 17 })
+    expect(roomHours('全天')).toBeNull()
   })
 })

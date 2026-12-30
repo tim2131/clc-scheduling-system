@@ -289,7 +289,7 @@ function Wizard({
     const mine = (c: Course) => c.id.startsWith('N')
     // 目標季別已有的課、同一段期間其他類別的課都要一起檢查
     const others = d.courses.filter((c) => c.term !== next.id && termsOverlap(d.termById(c.term)!, next))
-    const cf = conflicts([...made, ...others], d.terms).filter((x) => mine(x.a) || mine(x.b))
+    const cf = conflicts([...made, ...others], d.terms, d.holidays).filter((x) => mine(x.a) || mine(x.b))
     return { plan, draft: made.filter(mine), cf }
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps

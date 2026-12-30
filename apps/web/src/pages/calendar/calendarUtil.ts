@@ -1,4 +1,8 @@
-import type { Course } from '@sched/shared'
+import type { CalendarMode, Course } from '@sched/shared'
+
+type View = 'month' | 'week' | 'day' | 'list'
+/** 行事曆的檢視狀態：離開再回來時保留，新增課程也用它知道剛剛在看哪一週 */
+export const CAL = { view: '' as View | '', mode: 'course' as CalendarMode, filter: '', type: '', anchor: 0, term: '' }
 
 export const GC = { H0: 8, H1: 18, RH: 64 }
 

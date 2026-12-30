@@ -1,16 +1,5 @@
 import { useState } from 'react'
-import {
-  DAYS,
-  EQUIPMENT,
-  hl2,
-  HOURS,
-  hs,
-  overlap,
-  roomSchema,
-  weeklyHours,
-  type Course,
-  type Room,
-} from '@sched/shared'
+import { DAYS, EQUIPMENT, hl2, HOURS, overlap, roomSchema, weeklyHours, type Course, type Room } from '@sched/shared'
 import { api } from '../../lib/api'
 import { downloadXlsx } from '../../lib/export'
 import { run, useData, usePatch, type Data } from '../../state/data'
@@ -19,6 +8,7 @@ import { closeModal, confirmBox, openModal, toast } from '../../ui/store'
 import { openExportPreview } from '../calendar/CourseView'
 import { FieldError, Options } from '../common'
 import { FilterPanel } from '../courses/CoursesPage'
+import { LoanPanel } from './Loans'
 
 const WEEK_HOURS = 50 // 每日開放 10 小時、週一至週五
 /** 教室是各課程類別共用的：同一段期間其他類別的課也算進來 */
@@ -263,15 +253,26 @@ export default function RoomsPage() {
   const toggle = async (r: Room) => {
     const next = r.st === '停用' ? '啟用' : '停用'
     const used = cur.some((c) => c.room === r.id)
+    const lent = d.loans.filter((l) => l.room === r.id && l.end >= d.today).length
     const ok = await confirmBox({
       title: next + '教室',
       okText: next === '停用' ? '確認停用' : '確認啟用',
       msg:
-        next === '停用'
-          ? used
-            ? `${r.name} 本季仍有排課，停用後排課時不會再出現，既有課程不受影響。`
-            : `${r.name} 停用後，排課時不會再出現。`
-          : `${r.name} 啟用後，排課時可以再選這間教室。`,
+        next === '停用' ? (
+          <>
+            {used
+              ? `${r.name} 本季仍有排課，停用後排課時不會再出現，既有課程不受影響。`
+              : `${r.name} 停用後，排課時不會再出現。`}
+            {lent > 0 && (
+              <>
+                <br />
+                {`還有 ${lent} 筆借用還沒結束，請先通知借用單位。`}
+              </>
+            )}
+          </>
+        ) : (
+          `${r.name} 啟用後，排課時可以再選這間教室。`
+        ),
     })
     if (!ok) return
     const res = await run(api.patch<{ room: Room }>('/rooms/' + r.id, { st: next === '停用' ? '停用' : '正常' }))
@@ -497,50 +498,7 @@ export default function RoomsPage() {
           </table>
         </div>
       </div>
-      <div className="panel">
-        <h2>教室借用／排課狀態對照表</h2>
-        <div className="scroll">
-          <table className="tbl c">
-            <thead>
-              <tr>
-                <th>教室</th>
-                {DAYS.map((x) => (
-                  <th key={x}>{x}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {d.rooms.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <b>{r.name}</b>
-                  </td>
-                  {[1, 2, 3, 4, 5, 6, 7].map((day) => {
-                    const cs = cur
-                      .filter((c) => c.room === r.id && c.days.includes(day))
-                      .sort((a, b) => a.start - b.start)
-                    const cf = cs.some(d.isConf)
-                    return (
-                      <td key={day} style={{ background: cf ? '#fbe6e3' : cs.length ? '#e3efee' : '#fff' }}>
-                        {cs.length ? (
-                          cs.map((c) => (
-                            <div key={c.id} className="small">
-                              {hs(c.start)} {c.code}
-                            </div>
-                          ))
-                        ) : (
-                          <span className="muted small">空</span>
-                        )}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="small muted">綠色：已排課；紅色：衝堂。含同期間其他課程類別的占用。</p>
-      </div>
+      <LoanPanel />
     </>
   )
 }

@@ -58,11 +58,14 @@ const days = z
   .min(1, '至少要有一個上課日')
   .max(7)
   .transform((l) => [...new Set(l)].sort((a, b) => a - b))
-const repeat = z.object({
-  rule: z.enum(['每週', '每兩週', '不重複']),
-  until: ymd.nullable(),
-  count: z.number().int().min(1).max(30).nullable(),
-})
+const repeat = z
+  .object({
+    rule: z.enum(['每週', '每兩週', '不重複']),
+    from: ymd.nullable(),
+    until: ymd.nullable(),
+    count: z.number().int().min(1).max(30).nullable(),
+  })
+  .refine((v) => !v.from || !v.until || v.until >= v.from, { message: '直到日期不能早於開始日期', path: ['until'] })
 const courseFields = {
   name: name(32),
   level: courseLevel,
@@ -385,6 +388,21 @@ export const holidaySchema = z
   })
   .refine((v) => v.end >= v.start, { message: '結束日期不能早於開始日期', path: ['end'] })
   .refine((v) => v.end < v.start || daysBetween(v.start, v.end) < 60, { message: '一次最多設定 60 天', path: ['end'] })
+
+/** 教室借用 */
+export const loanSchema = z
+  .object({
+    room: id(16),
+    start: z.iso.date('請填開始日期'),
+    end: z.iso.date('請填結束日期'),
+    from: z.number().int().min(8).max(17),
+    to: z.number().int().min(9).max(18),
+    who: z.string().trim().min(1, '請輸入借用單位').max(20, '借用單位最多 20 個字'),
+    why: z.string().trim().min(1, '請輸入事由').max(30, '事由最多 30 個字'),
+  })
+  .refine((v) => v.end >= v.start, { message: '結束日期不能早於開始日期', path: ['end'] })
+  .refine((v) => v.end < v.start || daysBetween(v.start, v.end) < 60, { message: '一次最多借 60 天', path: ['end'] })
+  .refine((v) => v.to > v.from, { message: '結束時間要晚於開始時間', path: ['to'] })
 
 export const ignoreSchema = z.object({
   items: z

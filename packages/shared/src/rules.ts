@@ -14,9 +14,22 @@ import {
   type Program,
   type SubjectKind,
 } from './constants'
-import type { DayOff, Conflict, Course, ForcedSlot, Repeat, Room, Settings, Student, Teacher, Term } from './types'
+import type {
+  DayOff,
+  Conflict,
+  Course,
+  ForcedSlot,
+  Loan,
+  Repeat,
+  Room,
+  Settings,
+  Student,
+  Teacher,
+  Term,
+} from './types'
 
-type Slotted = Pick<Course, 'days' | 'start' | 'dur'>
+/** 上課時間；帶了重複設定和季別，衝堂就用實際上課日期比對 */
+type Slotted = Pick<Course, 'days' | 'start' | 'dur'> & Partial<Pick<Course, 'repeat' | 'term'>>
 
 /* ---------- 時間與文字 ---------- */
 
@@ -66,13 +79,25 @@ export const timeLabel = (c: Slotted) => (c.days.length > 1 ? '' : '每') + cour
 export const weeklyHours = (c: Pick<Course, 'days' | 'dur'>) => c.dur * c.days.length
 
 const slash = (d: string) => d.replaceAll('-', '/')
-export const DEFAULT_REPEAT: Repeat = { rule: '每週', until: null, count: null }
-/** 重複設定的說明文字；沒有指定結束日時跟著季別行事曆 */
-export function repeatText(r: Repeat, term?: Pick<Term, 'end' | 'weeks'>) {
-  if (r.rule === '不重複') return '不重複'
-  if (r.count) return `${r.rule}重複，共 ${r.count} 次`
-  if (r.until) return `${r.rule}重複，至 ${slash(r.until)}`
-  return term ? `${r.rule}重複，至 ${slash(term.end)}（共 ${term.weeks} 週）` : `${r.rule}重複`
+export const DEFAULT_REPEAT: Repeat = { rule: '每週', from: null, until: null, count: null }
+/** 整季每週都上課 */
+export const wholeTerm = (r?: Repeat) => !r || (r.rule === '每週' && !r.from && !r.until && !r.count)
+/** 季別日期改過以後，超出範圍的開始、結束日期就跟著季別行事曆 */
+export const fitRepeat = (r: Repeat, term: Pick<Term, 'start' | 'end'>): Repeat => ({
+  ...r,
+  from: r.from && r.from > term.start ? r.from : null,
+  until: r.until && r.until < term.end ? r.until : null,
+})
+/** 重複設定的說明文字；沒有指定開始、結束日時跟著季別行事曆 */
+export function repeatText(c: Pick<Course, 'days' | 'repeat'>, term?: Pick<Term, 'start' | 'end' | 'weeks'>) {
+  if (!term) return c.repeat.rule === '不重複' ? '不重複' : `${c.repeat.rule}重複`
+  const r = fitRepeat(c.repeat, term)
+  if (wholeTerm(r)) return `每週重複，至 ${slash(term.end)}（共 ${term.weeks} 週）`
+  if (r.rule === '不重複') return `不重複，只在 ${slash(firstClass(c, term))} 當週上課`
+  const from = slash(r.from ?? term.start)
+  return r.count
+    ? `${r.rule}重複，${from} 開始，共 ${r.count} 次`
+    : `${r.rule}重複，${from} 開始，直到 ${slash(r.until ?? term.end)}`
 }
 
 /* ---------- 季別 ---------- */
@@ -219,16 +244,37 @@ export function weekNo(date: string, start: string) {
   const mon = s - ((new Date(s).getUTCDay() + 6) % 7) * dayMs
   return Math.floor((utc(date) - mon) / (7 * dayMs)) + 1
 }
-/** 這門課在某一天有沒有上課（季別起訖＋上課日＋重複設定） */
-export function occursOn(c: Pick<Course, 'days' | 'repeat'>, date: string, term: Pick<Term, 'start' | 'end'>) {
-  if (date < term.start || date > (c.repeat.until && c.repeat.until < term.end ? c.repeat.until : term.end))
-    return false
-  const dow = ((new Date(utc(date)).getUTCDay() + 6) % 7) + 1
-  if (!c.days.includes(dow)) return false
-  const w = weekNo(date, term.start)
-  if (c.repeat.rule === '每兩週' && w % 2 === 0) return false
-  if (c.repeat.rule === '不重複') return w === 1
-  return !c.repeat.count || (c.repeat.rule === '每兩週' ? Math.ceil(w / 2) : w) <= c.repeat.count
+/** 星期幾：週一 1 … 週日 7 */
+export const dowOf = (date: string) => ((new Date(utc(date)).getUTCDay() + 6) % 7) + 1
+type Repeats = Pick<Course, 'days' | 'repeat'>
+/** 第一次上課的日期：開始日期（沒設定就是開課日）之後的第一個上課日 */
+function firstClass(c: Repeats, term: Pick<Term, 'start'>) {
+  let d = c.repeat.from && c.repeat.from > term.start ? c.repeat.from : term.start
+  for (let i = 0; i < 6 && !c.days.includes(dowOf(d)); i++) d = addDays(d, 1)
+  return d
+}
+/** 這門課在某一天有沒有上課（季別起訖＋上課日＋重複設定）；隔週、次數從第一次上課那一週算起 */
+export function occursOn(c: Repeats, date: string, term: Span) {
+  const { rule, until, count } = c.repeat
+  if (date < term.start || date > term.end || !c.days.includes(dowOf(date))) return false
+  if (wholeTerm(c.repeat)) return true
+  const first = firstClass(c, term)
+  if (date < first) return false
+  const w = weekNo(date, first) - 1
+  if (rule === '不重複') return w === 0
+  const step = rule === '每兩週' ? 2 : 1
+  if (w % step) return false
+  return count ? w / step < count : !until || date <= until
+}
+/** 實際上課的日期；停課日不算 */
+export const classDates = (c: Repeats, term: Span, off: Span[] = []) =>
+  datesIn(term).filter((d) => occursOn(c, d, term) && !dayOff(off, d))
+/** 重複設定不能儲存的原因；null 就是沒問題 */
+export function repeatError(c: Repeats, term: Span, off: Span[] = []): ['from' | 'until' | 'rule', string] | null {
+  const { from, until, rule, count } = c.repeat
+  if (from && (from < term.start || from > term.end)) return ['from', '開始日期要在這一季的上課期間內']
+  if (rule !== '不重複' && !count && until && until < (from ?? term.start)) return ['until', '直到日期不能早於開始日期']
+  return classDates(c, term, off).length ? null : ['rule', '這個重複設定沒有上課日，請調整']
 }
 
 /* ---------- 停課日 ---------- */
@@ -295,6 +341,93 @@ export function fixedHolidays(year: number, have: Span[]): Omit<DayOff, 'id'>[] 
     .filter((h) => !dayOff(have, h.start))
 }
 
+/* ---------- 教室借用 ---------- */
+
+/** 檢查借用要用到的資料：課程是全部季別的，教室由所有課程共用 */
+export interface RoomBook {
+  terms: Term[]
+  courses: Course[]
+  holidays: DayOff[]
+  loans: Loan[]
+  rooms: Room[]
+}
+type LoanTime = Pick<Loan, 'room' | 'start' | 'end' | 'from' | 'to'>
+export const loanTime = (o: Pick<Loan, 'from' | 'to'>) => `${hs(o.from)}–${hs(o.to)}`
+export const loanState = (o: Span, today: string) =>
+  o.end < today ? '已結束' : o.start <= today ? '借用中' : ('未開始' as const)
+
+/** 某一天某間教室實際要上的課，依時間排序；停課日沒有課 */
+export function roomDay(b: Pick<RoomBook, 'terms' | 'courses' | 'holidays'>, room: string, date: string) {
+  if (dayOff(b.holidays, date)) return []
+  const open = new Map(b.terms.filter((t) => t.start <= date && date <= t.end).map((t) => [t.id, t]))
+  return b.courses
+    .filter((c) => c.room === room && open.has(c.term) && occursOn(c, date, open.get(c.term)!))
+    .sort((x, y) => x.start - y.start)
+}
+/** 借用期間碰到的每一堂課；課程優先，所以有課就不能借 */
+export const loanClashes = (b: Pick<RoomBook, 'terms' | 'courses' | 'holidays'>, o: LoanTime, from = o.start) =>
+  datesIn(o)
+    .filter((date) => date >= from)
+    .flatMap((date) =>
+      roomDay(b, o.room, date)
+        .filter((c) => c.start < o.to && o.from < c.start + c.dur)
+        .map((c) => ({ date, c })),
+    )
+/** 開放使用時段，例如「週一至週五 08:00–18:00」；寫法不同就不檢查 */
+export function roomHours(open: string) {
+  const m = /週(.)至週(.)\s*(\d+):\d+[–-](\d+):\d+/.exec(open)
+  const day = (c: string) => DAYS.findIndex((x) => x === '週' + c) + 1
+  return m ? { a: day(m[1]!), z: day(m[2]!), from: Number(m[3]), to: Number(m[4]) } : null
+}
+/** 不能借的原因；空陣列就是可以借。self＝正在編輯的那一筆 */
+export function loanBlocks(b: RoomBook, o: LoanTime, self?: number): string[] {
+  const r = b.rooms.find((x) => x.id === o.room)
+  if (!r) return ['找不到這間教室']
+  const out: string[] = []
+  if (r.st !== '正常') out.push(`${r.name} 目前是「${r.st}」`)
+  const h = roomHours(r.open)
+  if (h && (o.from < h.from || o.to > h.to || datesIn(o).some((d) => dowOf(d) < h.a || dowOf(d) > h.z)))
+    out.push(`超出開放使用時段（${r.open}）`)
+  const seen = new Set<string>()
+  for (const { date, c } of loanClashes(b, o)) {
+    if (seen.has(c.id)) continue
+    seen.add(c.id)
+    out.push(`${mdOf(date)} ${timeRange(c)} 有課：${c.code} ${c.name}`)
+  }
+  for (const l of b.loans)
+    if (l.id !== self && l.room === o.room && l.start <= o.end && o.start <= l.end && l.from < o.to && o.from < l.to)
+      out.push(`${offShort(l)} ${loanTime(l)} 已借給${l.who}`)
+  return out
+}
+/** 同一段時間可以改借的教室 */
+export const loanRooms = (b: RoomBook, o: LoanTime, self?: number) =>
+  b.rooms.filter((r) => r.id !== o.room && !loanBlocks(b, { ...o, room: r.id }, self).length)
+/** 還沒結束、而且和課程撞到的借用 */
+export const loanConflicts = (b: Pick<RoomBook, 'terms' | 'courses' | 'holidays' | 'loans'>, today: string) =>
+  b.loans.flatMap((o) => {
+    const hit = o.end < today ? undefined : loanClashes(b, o, today)[0]
+    return hit ? [{ loan: o, ...hit }] : []
+  })
+/** 排課時：這門課的上課時間會碰到哪些還沒結束的借用 */
+export function loanHits(
+  b: Pick<RoomBook, 'holidays' | 'loans'>,
+  c: Pick<Course, 'days' | 'start' | 'dur' | 'room' | 'repeat'>,
+  term: Term,
+  today: string,
+): string[] {
+  if (!c.room) return []
+  return b.loans
+    .filter(
+      (l) =>
+        l.room === c.room &&
+        l.end >= today &&
+        l.from < c.start + c.dur &&
+        c.start < l.to &&
+        datesIn(l).some((d) => d >= today && !dayOff(b.holidays, d) && occursOn(c, d, term)),
+    )
+    .map((l) => `教室 ${c.room} 在 ${offShort(l)} ${loanTime(l)} 已借給${l.who}`)
+}
+
 /* ---------- 班別代碼 ---------- */
 
 /** 課程編號，例如 A101：級數＋時段＋平行班序號 */
@@ -356,15 +489,35 @@ const sameTime = (terms: Term[]) => {
   }
 }
 
-/** 教室／教師／學生三種重複；不同類別只比對教師與教室 */
-export function conflicts(list: Course[], terms: Term[] = []): Conflict[] {
+/**
+ * 兩門課會不會同時上課：星期、時間重疊，而且季別日期也重疊。
+ * 整季每週都上的課不用再比；隔週、只上幾次的課就看實際上課日期，錯開的不算。
+ */
+export function clashOf(terms: Term[] = [], off: Span[] = []) {
   const near = sameTime(terms)
+  const at = new Map(terms.map((t) => [t.id, t]))
+  return (a: Slotted, b: Slotted) => {
+    if (!overlap(a, b)) return false
+    if (!a.term || !b.term) return true
+    if (!near(a.term, b.term)) return false
+    const [x, y] = wholeTerm(a.repeat) ? [b, a] : [a, b]
+    const [tx, ty] = [at.get(x.term!), at.get(y.term!)]
+    if (wholeTerm(x.repeat) || !tx || !ty) return true
+    return classDates({ days: x.days, repeat: x.repeat! }, tx, off).some((d) =>
+      occursOn({ days: y.days, repeat: y.repeat ?? DEFAULT_REPEAT }, d, ty),
+    )
+  }
+}
+
+/** 教室／教師／學生三種重複；不同類別只比對教師與教室 */
+export function conflicts(list: Course[], terms: Term[] = [], off: Span[] = []): Conflict[] {
+  const clash = clashOf(terms, off)
   const out: Conflict[] = []
   for (let i = 0; i < list.length; i++)
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i]!
       const b = list[j]!
-      if (!overlap(a, b) || !near(a.term, b.term)) continue
+      if (!clash(a, b)) continue
       const x = a.term === b.term ? {} : { cross: true }
       if (a.room && a.room === b.room) out.push({ a, b, kind: '教室重複', ...x })
       if (a.teacher && a.teacher === b.teacher) out.push({ a, b, kind: '教師重複', ...x })
@@ -380,7 +533,14 @@ export const conflictIds = (list: Conflict[]) => new Set(list.flatMap((x) => [x.
 
 /** 「請忽略」用的識別碼：兩門課的時間、教師、教室都沒變才算同一則提醒 */
 export const conflictKey = (x: Conflict) => {
-  const sig = (c: Course) => [c.id, c.days.join(''), c.start, c.dur].join('.')
+  const sig = (c: Course) =>
+    [
+      c.id,
+      c.days.join(''),
+      c.start,
+      c.dur,
+      ...(wholeTerm(c.repeat) ? [] : [c.repeat.rule, c.repeat.from, c.repeat.until, c.repeat.count]),
+    ].join('.')
   const what = x.kind === '教室重複' ? x.a.room : x.kind === '教師重複' ? x.a.teacher : (x.who ?? []).join('.')
   return ['cf', x.kind, sig(x.a), sig(x.b), what].join('|').slice(0, 180)
 }
@@ -389,9 +549,10 @@ export const conflictLabel = (x: Conflict) =>
   `${daysName(sharedDays(x.a, x.b))} ${hs(Math.max(x.a.start, x.b.start))} ${x.a.code}、${x.b.code}（${x.kind}）`
 
 /** 換到這個時段時，教師、教室各會撞到哪些課 */
-export function moveHits(c: Course, t: Slotted, courses: Course[], terms: Term[] = []) {
-  const near = sameTime(terms)
-  const at = courses.filter((x) => x.id !== c.id && overlap(x, t) && near(x.term, c.term))
+export function moveHits(c: Course, t: Slotted, courses: Course[], terms: Term[] = [], off: Span[] = []) {
+  const clash = clashOf(terms, off)
+  const to = { ...t, term: c.term, repeat: t.repeat ?? c.repeat }
+  const at = courses.filter((x) => x.id !== c.id && clash(x, to))
   return {
     at,
     teacher: at.filter((x) => c.teacher && x.teacher === c.teacher),
@@ -406,8 +567,9 @@ export function moveConflicts(
   courses: Course[],
   terms: Term[] = [],
   teacherName: (id: string) => string = (id) => id,
+  off: Span[] = [],
 ): string[] {
-  const { at, teacher, room } = moveHits(c, t, courses, terms)
+  const { at, teacher, room } = moveHits(c, t, courses, terms, off)
   return at.flatMap((x) => {
     const r: string[] = []
     if (teacher.includes(x)) r.push(`教師 ${teacherName(c.teacher)} 在 ${courseTime(x)} 已有 ${x.code}`)
@@ -523,9 +685,12 @@ export function studentIssues(
     /** 換班：檢查意願時段 */
     checkPref?: boolean
     level?: string
+    /** 兩門課會不會同時上課；沒帶就只比星期和時間 */
+    clash?: (a: Slotted, b: Slotted) => boolean
   },
 ): StudentIssue[] {
   const p = o.program ?? 'reg'
+  const clash = o.clash ?? overlap
   const ex = new Set(target.exclude ?? [])
   const at = target.days.join('') + '-' + target.start
   return students.flatMap((s) => {
@@ -540,7 +705,7 @@ export function studentIssues(
         key: ['s', s.id, kind, key].join('|').slice(0, 180),
       })
     const mine = courses.filter((c) => c.term === o.term && !ex.has(c.id) && c.students.includes(s.id))
-    const hit = mine.filter((c) => overlap(c, target))
+    const hit = mine.filter((c) => clash(c, target))
     hit.forEach((c) => add('同時段衝堂', `${courseTime(c)} 已在 ${c.code} ${c.name}`, c.id + at, true))
     if (!o.skipOther) {
       const other = mine.filter((c) => !hit.includes(c))

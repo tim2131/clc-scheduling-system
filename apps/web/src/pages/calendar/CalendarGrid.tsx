@@ -152,6 +152,7 @@ export function GGrid({
               key={+dt}
               className={'gcol' + (sameD(dt, now) ? ' today' : '') + (on ? '' : ' off') + (stop ? ' stop' : '')}
               data-d={wd}
+              data-date={ymd(dt)}
               style={{ height: H }}
             >
               {(stop ? [] : slots).map((s, i) => (

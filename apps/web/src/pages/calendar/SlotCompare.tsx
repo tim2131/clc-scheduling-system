@@ -121,7 +121,7 @@ function SlotCompareBody({ ids, d: day, h }: { ids: string[]; d: number; h: numb
 }
 
 export function openSlotCompare(list: Course[], day: number, h: number) {
-  const ids = list.filter((c) => c.days.includes(day) && c.start <= h && h < c.start + c.dur).map((c) => c.id)
+  const ids = list.filter((c) => c.start <= h && h < c.start + c.dur).map((c) => c.id)
   openDrawer(
     <>
       <Icon n="compare" /> 同時段班級比對

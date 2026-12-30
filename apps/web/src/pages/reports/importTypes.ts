@@ -531,7 +531,7 @@ const courses: ImportType<'courses'> = {
           code: `第 ${r.line} 列`,
         }
       })
-    const hit = conflicts([...d.list, ...d.others, ...made], d.terms)
+    const hit = conflicts([...d.list, ...d.others, ...made], d.terms, d.holidays)
     const seen = new Set(d.subjects.filter((s) => s.active).map((s) => s.kind + s.name))
     return new Map(
       rows.map((r) => {

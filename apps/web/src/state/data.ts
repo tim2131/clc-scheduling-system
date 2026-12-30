@@ -4,9 +4,11 @@ import { useMemo } from 'react'
 import {
   conflictIds,
   conflictKey,
+  clashOf,
   conflicts,
   currentTerm,
   followingTerm,
+  loanHits,
   previousTerm,
   teacherHours,
   teacherState,
@@ -20,6 +22,7 @@ import {
   type Bootstrap,
   type Course,
   type DayOff,
+  type Loan,
   type IgnoredIssue,
   type Program,
   type Role,
@@ -70,7 +73,9 @@ function derive(d: Bootstrap) {
     const t = termById.get(c.term)
     return !!t && t.id !== cur.id && termsOverlap(t, cur)
   })
-  const cf = conflicts([...list, ...others], d.terms).filter((x) => x.a.term === cur.id || x.b.term === cur.id)
+  const cf = conflicts([...list, ...others], d.terms, d.holidays).filter(
+    (x) => x.a.term === cur.id || x.b.term === cur.id,
+  )
   const cfIds = conflictIds(cf)
   const ignored = new Set(d.ignored.map((x) => x.key))
   const base = currentTerm(d.terms, d.today)
@@ -138,6 +143,10 @@ function derive(d: Bootstrap) {
     conflicts: cf,
     openConflicts: cf.filter((x) => !ignored.has(conflictKey(x))),
     isConf: (c: Course) => cfIds.has(c.id),
+    /** 兩門課會不會同時上課（照實際上課日期） */
+    clash: clashOf(d.terms, d.holidays),
+    /** 排課時，這門課會碰到哪些教室借用 */
+    loanHits: (c: Parameters<typeof loanHits>[1]) => loanHits(d, c, cur, d.today),
     isIgnored: (key: string) => ignored.has(key),
     tHours: hours,
     tState: (t: Teacher) => teacherState(hours(t.id), t.base),
@@ -190,6 +199,7 @@ export function usePatch() {
     settings: (settings: Settings) => all(() => ({ settings })),
     terms: (terms: Term[]) => all(() => ({ terms })),
     holidays: (holidays: DayOff[]) => all(() => ({ holidays })),
+    loans: (loans: Loan[]) => all(() => ({ loans })),
     ignored: (ignored: IgnoredIssue[]) => all(() => ({ ignored })),
     requests: (requests: StudentRequest[]) => all(() => ({ requests })),
     pwRequests: (pwRequests: string[]) => all(() => ({ pwRequests })),

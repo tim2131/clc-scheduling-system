@@ -5,6 +5,7 @@ import {
   termEnded,
   type Course,
   type DayOff,
+  type Loan,
   type IgnoredIssue,
   type Room,
   type Settings,
@@ -108,6 +109,19 @@ export const toTerm = (r: Row): Term => ({
 
 export async function loadTerms(db: Db, sbx: string) {
   return (await q(db, 'SELECT * FROM terms WHERE sandbox_id = ? ORDER BY start_date, end_date, id', [sbx])).map(toTerm)
+}
+export async function loadLoans(db: Db, sbx: string): Promise<Loan[]> {
+  const rows = await q(db, 'SELECT * FROM room_loans WHERE sandbox_id = ? ORDER BY start_date, from_hour, id', [sbx])
+  return rows.map((r) => ({
+    id: r.id as number,
+    room: r.room_id as string,
+    start: String(r.start_date).slice(0, 10),
+    end: String(r.end_date).slice(0, 10),
+    from: r.from_hour as number,
+    to: r.to_hour as number,
+    who: r.borrower as string,
+    why: r.reason as string,
+  }))
 }
 export async function loadHolidays(db: Db, sbx: string): Promise<DayOff[]> {
   const rows = await q(db, 'SELECT * FROM holidays WHERE sandbox_id = ? ORDER BY start_date, id', [sbx])
@@ -236,6 +250,7 @@ export async function loadCourses(db: Db, sbx: string): Promise<Course[]> {
       students: students.get(r.id as string) ?? [],
       repeat: {
         rule: r.repeat_rule as Course['repeat']['rule'],
+        from: r.repeat_from ? String(r.repeat_from).slice(0, 10) : null,
         until: r.repeat_until ? String(r.repeat_until).slice(0, 10) : null,
         count: (r.repeat_count as number) ?? null,
       },

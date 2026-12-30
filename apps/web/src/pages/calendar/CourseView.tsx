@@ -40,7 +40,7 @@ function CourseViewBody({ id }: { id: string }) {
     ['級數', c.type === '選修' ? '不分級' : `${levelName(c.level)}（${c.code}）`],
     ['上課教室', c.room ? d.rName(c.room).replace(' 教室', '') + '教室' : '未排教室'],
     ['授課教師', c.teacher ? d.tName(c.teacher) + ' 老師' : '未排教師'],
-    ['重複', repeatText(c.repeat, d.termById(c.term))],
+    ['重複', repeatText(c, d.termById(c.term))],
   ]
   return (
     <>

@@ -50,6 +50,8 @@ export interface Subject {
 /** 重複設定；until、count 都是 null 時跟著季別行事曆的結束日 */
 export interface Repeat {
   rule: '每週' | '每兩週' | '不重複'
+  /** 開始日期；null＝這一季的開課日 */
+  from: string | null
   until: string | null
   count: number | null
 }
@@ -238,6 +240,19 @@ export interface IgnoredIssue {
 }
 
 /** 進入系統時一次取回的沙盒資料 */
+/** 教室借用：管理者登記；start、end 是日期，from、to 是整點（13 到 15） */
+export interface Loan {
+  id: number
+  room: string
+  start: string
+  end: string
+  from: number
+  to: number
+  /** 借用單位、事由 */
+  who: string
+  why: string
+}
+
 /** 停課日：國定假日、颱風…，全中心共用；不補課，季別的結束日不變。日期是 YYYY-MM-DD */
 export interface DayOff {
   id: number
@@ -256,6 +271,8 @@ export interface Bootstrap {
   terms: Term[]
   term: string
   holidays: DayOff[]
+  /** 教室借用；只有管理者看得到 */
+  loans: Loan[]
   /** 管理者拿到全部課程；老師只有自己的；分班老師只有班別對照需要的欄位 */
   courses: Course[]
   teachers: Teacher[]

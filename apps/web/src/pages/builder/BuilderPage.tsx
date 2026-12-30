@@ -18,7 +18,7 @@ import {
   MAX_PARALLEL,
   NATIONALITIES,
   NO_LEVEL,
-  overlap,
+  repeatError,
   slotCodesOf,
   slotShort,
   slotsOf,
@@ -49,6 +49,7 @@ import { openSubjectForm } from '../settings/SubjectForm'
 import { RoomCard, StudentCard, StudentRow, TeacherCard } from './cards'
 import { useCardDrag, type DragKind } from './dnd'
 import { PhoneBuilder, type Step } from './PhoneBuilder'
+import { RepeatFields } from './RepeatFields'
 import {
   ALL,
   busyCourses,
@@ -60,6 +61,7 @@ import {
   newB,
   planOf,
   repeatOf,
+  slotOfB,
   subjectsOf,
   type B,
   type Cls,
@@ -99,6 +101,12 @@ function BuilderPage() {
   const [b, setB] = useState<B>(() => (editId ? loadB(d, editId) : null) ?? initB(d, params))
   const [open, setOpen] = useState(OPEN)
   const [saving, setSaving] = useState(false)
+  /** 重複設定裡要修改的欄位；改過就清掉 */
+  const [wrongRep, setWrongRep] = useState('')
+  const setRep = (p: Partial<B>) => {
+    setWrongRep('')
+    set(p)
+  }
   const root = useRef<HTMLDivElement>(null)
 
   const set = (p: Partial<B>) => setB((x) => ({ ...x, ...p }))
@@ -115,11 +123,12 @@ function BuilderPage() {
   const mine = useMemo(() => d.list.filter((c) => !b.editIds.includes(c.id)), [d, b.editIds])
   /** 學生已經在哪些班（不含正在編輯的這一組） */
   const seats = useMemo(() => {
+    const at = slotOfB(d, b)
     const m = new Map<string, { code: string; id: string; hit: boolean }[]>()
     for (const c of mine)
-      for (const s of c.students) m.set(s, [...(m.get(s) ?? []), { code: c.code, id: c.id, hit: overlap(c, b) }])
+      for (const s of c.students) m.set(s, [...(m.get(s) ?? []), { code: c.code, id: c.id, hit: d.clash(c, at) }])
     return m
-  }, [mine, b])
+  }, [mine, d, b])
 
   /* ---------- 篩選與排序 ---------- */
   // 可授這一級 → 志願序 → 其他志願 → 非志願 → 無回應；同時段已有課的排最後
@@ -254,6 +263,13 @@ function BuilderPage() {
         title: '教室衝堂',
         text: `${r.name} 在 ${daysName(b.days)} ${hl2(b.start)} 已被 ${used ? `${used.code} ${used.name}` : code(also)} 使用。仍要排入的話，行事曆會以紅色標記衝突。`,
       })
+    const lent = d.loanHits({ ...slotOfB(d, b), room: id })
+    if (lent.length)
+      hard.push({
+        key: key('loan'),
+        title: '教室已借出',
+        text: `${lent.join('；')}。仍要排入的話，請通知借用單位改期或換教室。`,
+      })
     if (r.st !== '正常') hard.push({ key: key('st'), title: `教室${r.st}`, text: `${r.name} 目前狀態為「${r.st}」。` })
     openIssues(d, {
       title: hard.length > 1 ? `${r.name} 有 ${hard.length} 項提醒` : (hard[0]?.title ?? ''),
@@ -309,9 +325,9 @@ function BuilderPage() {
       intro: `排入 ${code(ci)}（${when}）前，請確認：`,
       rows: studentIssues(
         fresh.map(d.sById).filter((s): s is Student => !!s),
-        { days: b.days, start: b.start, dur: b.dur, exclude: b.editIds },
+        { ...slotOfB(d, b), exclude: b.editIds },
         d.list,
-        { term: d.term, program: d.program, level: b.level },
+        { term: d.term, program: d.program, level: b.level, clash: d.clash },
       ),
       ok: todo.length > 1 ? '全部排入' : '仍要排入',
       onOk: () => put(todo),
@@ -325,15 +341,17 @@ function BuilderPage() {
     if (!t.days.length) return toast('至少要有一個上課日')
     if (t.start + t.dur > 18) t.dur = 18 - t.start
     t.days = [...t.days].sort((x, y) => x - y)
-    const occupied = [...mine, ...d.others].filter((c) => overlap(c, t))
+    const to = { ...slotOfB(d, b), ...t }
+    const occupied = [...mine, ...d.others].filter((c) => d.clash(c, to))
     const hard = new Map<string, HardIssue>()
-    for (const c of b.classes)
+    const add = (text: string) => hard.set(text, { key: ['bm', t.days.join(''), t.start, t.dur, text].join('|'), text })
+    for (const c of b.classes) {
+      d.loanHits({ ...to, room: c.room }).forEach(add)
       for (const x of occupied) {
-        const add = (text: string) =>
-          hard.set(text, { key: ['bm', t.days.join(''), t.start, t.dur, text].join('|'), text })
         if (c.teacher && x.teacher === c.teacher) add(`教師 ${d.tName(c.teacher)} 在 ${courseTime(x)} 已有 ${x.code}`)
         if (c.room && x.room === c.room) add(`教室 ${c.room} 在 ${courseTime(x)} 已被 ${x.code} 使用`)
       }
+    }
     openIssues(d, {
       title: '換時間提醒',
       intro: (
@@ -347,9 +365,9 @@ function BuilderPage() {
           .flatMap((c) => c.students)
           .map(d.sById)
           .filter((s): s is Student => !!s),
-        { ...t, exclude: b.editIds },
+        { ...to, exclude: b.editIds },
         d.list,
-        { term: d.term, program: d.program, fromStart: b.start, skipOther: true },
+        { term: d.term, program: d.program, clash: d.clash, fromStart: b.start, skipOther: true },
       ),
       ok: '仍要換時間',
       onOk: () => {
@@ -451,6 +469,16 @@ function BuilderPage() {
     return save('草稿')
   }
   async function save(status: CourseStatus = '正常') {
+    const wrong = b.from
+      ? repeatError({ days: b.days, repeat: repeatOf(d, { ...b, until: b.until || '0' }) }, d.cur, d.holidays)
+      : (['from', '開始日期要在這一季的上課期間內'] as const)
+    if (wrong) {
+      setWrongRep(wrong[0])
+      const el = root.current?.querySelector<HTMLElement>(`[data-rp="${wrong[0]}"]`)
+      el?.scrollIntoView({ block: 'center' })
+      el?.focus()
+      return toast(wrong[1])
+    }
     const stOf = (c: Cls, i: number) => (mineToo(c, i) ? status : c.st!)
     const list = (bad: (c: Cls) => boolean) =>
       b.classes.map((c, i) => (stOf(c, i) === '正常' && bad(c) ? code(i) : '')).filter(Boolean)
@@ -512,7 +540,9 @@ function BuilderPage() {
     setTimeout(() => {
       const did = status === '草稿' ? '已儲存草稿' : isDraft ? '已發布課程' : isEdit ? '已更新課程' : '已建立課程'
       toast(`${did}：${made.map((c) => c.code).join('、')} ${name}（${daysName(b.days)}）`)
-      const hit = conflicts(r.courses, d.terms).some((x) => r.ids.includes(x.a.id) || r.ids.includes(x.b.id))
+      const hit = conflicts(r.courses, d.terms, d.holidays).some(
+        (x) => r.ids.includes(x.a.id) || r.ids.includes(x.b.id),
+      )
       if (hit) openConflicts('衝堂提醒', '課程已儲存，目前有以下衝突：', r.ids)
     }, 250)
   }
@@ -661,61 +691,7 @@ function BuilderPage() {
             />
           </select>
         </div>
-        <div className="fld">
-          <label htmlFor="bRep">重複設定 :</label>
-          <div className="pair">
-            <select
-              className="in"
-              id="bRep"
-              value={b.rule}
-              onChange={(e) => set({ rule: e.target.value as B['rule'] })}
-            >
-              <Options items={['每週', '每兩週', '不重複']} />
-            </select>
-            <select
-              className="in"
-              aria-label="結束方式"
-              disabled={b.rule === '不重複'}
-              value={b.endMode}
-              onChange={(e) => set({ endMode: e.target.value as B['endMode'] })}
-            >
-              <Options
-                items={[
-                  ['until', '直到日期'],
-                  ['count', '重複次數'],
-                ]}
-              />
-            </select>
-          </div>
-          <div className="pair" style={{ marginTop: 10 }}>
-            {b.endMode === 'until' ? (
-              <input
-                className="in"
-                type="date"
-                aria-label="重複直到"
-                disabled={b.rule === '不重複'}
-                value={b.until}
-                min={d.cur.start}
-                max={d.cur.end}
-                onChange={(e) => set({ until: e.target.value || d.cur.end })}
-              />
-            ) : (
-              <div className="unit">
-                <input
-                  className="in"
-                  type="number"
-                  min={1}
-                  max={30}
-                  aria-label="重複次數"
-                  disabled={b.rule === '不重複'}
-                  value={b.count}
-                  onChange={(e) => set({ count: Math.max(1, Math.min(30, Number(e.target.value) || 1)) })}
-                />
-                <span>次</span>
-              </div>
-            )}
-          </div>
-        </div>
+        <RepeatFields d={d} b={b} set={setRep} wrong={wrongRep} />
         <div className="fld span2">
           <label>上課星期（可複選） :</label>
           {weekdays}
@@ -820,6 +796,7 @@ function BuilderPage() {
               r={r}
               b={b}
               used={busy.find((c) => c.room === r.id)}
+              lent={d.loanHits({ ...slotOfB(d, b), room: r.id }).length > 0}
               onRemove={() => setCls(b.active, { room: '' })}
             />
           )}
@@ -946,6 +923,7 @@ function BuilderPage() {
                 r={r}
                 b={b}
                 used={busy.find((c) => c.room === r.id)}
+                lent={d.loanHits({ ...slotOfB(d, b), room: r.id }).length > 0}
                 usedIn={also >= 0 ? code(also) : undefined}
               />
             )
@@ -1258,6 +1236,11 @@ function BuilderPage() {
       {weekdays}
     </div>
   )
+  const repeatForm = (
+    <div className="rpr">
+      <RepeatFields d={d} b={b} set={setRep} wrong={wrongRep} panel />
+    </div>
+  )
   const cancel = () => nav(isEdit ? '/courses' : b.plan ? '/students/compare' : '/calendar')
   const buttons = (
     <div className="row bbtns">
@@ -1310,6 +1293,7 @@ function BuilderPage() {
               <h3>上課時間</h3>
               <p className="muted small">換時間時，會提醒受影響的學生姓名。</p>
               {timeForm}
+              {repeatForm}
             </>
           ) : (
             <>
@@ -1373,6 +1357,7 @@ function BuilderPage() {
       <div className="ctpanel tmp">
         <b>上課時間</b>
         {timeForm}
+        {repeatForm}
         <span className="muted">換時間時，會提醒受影響的學生姓名。</span>
       </div>
       {classTabs && <div className="ctpanel">{classTabs}</div>}

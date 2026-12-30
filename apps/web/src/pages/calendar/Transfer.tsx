@@ -40,8 +40,9 @@ function TransferBody({ sid, cid }: { sid: string; cid: string }) {
     )
   const t = d.cById(to)
   const rows = t
-    ? studentIssues([s], { days: t.days, start: t.start, dur: t.dur, exclude: [cid] }, d.list, {
+    ? studentIssues([s], { ...t, exclude: [cid] }, d.list, {
         term: d.term,
+        clash: d.clash,
         program: d.program,
         checkPref: true,
         level: t.level,

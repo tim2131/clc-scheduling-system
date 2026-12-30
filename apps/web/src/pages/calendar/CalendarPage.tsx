@@ -28,7 +28,7 @@ import { TermSelect } from '../../layout/ProgramBar'
 import { Options } from '../common'
 import { openConflicts, openIssues } from '../issues'
 import { GGrid, GMonth, ListView } from './CalendarGrid'
-import { dAdd, monOf, wdOf } from './calendarUtil'
+import { CAL, dAdd, monOf, wdOf } from './calendarUtil'
 import { openCourseView, openExportPreview } from './CourseView'
 import { QuickView } from './QuickView'
 import { useWeek } from './useWeek'
@@ -41,8 +41,6 @@ const VIEWS = [
   ['day', '日', 'Day'],
   ['list', '列表', 'List'],
 ] as const
-// 離開再回來時保留檢視狀態
-const CAL = { view: '' as View | '', mode: 'course' as CalendarMode, filter: '', type: '', anchor: 0, term: '' }
 /** 每次進站只主動提醒一次；提醒過的衝堂不重複跳 */
 const warned = new Set<string>()
 
@@ -98,7 +96,7 @@ export default function CalendarPage() {
   const [anchor, setAnchor] = useState<Date>(() =>
     CAL.anchor && CAL.term === d.term ? new Date(CAL.anchor) : scheduleToday(d.cur),
   )
-  const [pop, setPop] = useState<{ id: string; el: HTMLElement; day: number } | null>(null)
+  const [pop, setPop] = useState<{ id: string; el: HTMLElement; date: string } | null>(null)
   const closePop = useCallback(() => setPop(null), [])
   const bodyRef = useRef<HTMLDivElement>(null)
 
@@ -188,16 +186,20 @@ export default function CalendarPage() {
           {t.room && <>，教室改為 {d.rName(t.room)}</>}
         </>
       ),
-      hard: moveConflicts(t.room ? { ...c, room: t.room } : c, t, d.courses, d.terms, d.tName).map((text) => ({
+      hard: [
+        ...moveConflicts(t.room ? { ...c, room: t.room } : c, t, d.courses, d.terms, d.tName, d.holidays),
+        ...d.loanHits({ ...c, ...t, room: t.room ?? c.room }),
+      ].map((text) => ({
         key: ['mv', c.id, t.days.join(''), t.start, t.dur, text].join('|'),
         text,
       })),
       rows: studentIssues(
         c.students.map(d.sById).filter((s) => !!s),
-        { ...t, exclude: [c.id] },
+        { ...t, term: c.term, repeat: c.repeat, exclude: [c.id] },
         d.list,
         {
           term: d.term,
+          clash: d.clash,
           program: d.program,
           fromStart: c.start,
           skipOther: true,
@@ -223,7 +225,7 @@ export default function CalendarPage() {
   useCalendarDrag(bodyRef, {
     enabled: !d.locked && (view === 'week' || view === 'day'),
     d,
-    onOpen: (c, el) => setPop({ id: c.id, el, day: Number(el.closest<HTMLElement>('.gcol')?.dataset.d) || c.days[0]! }),
+    onOpen: (c, el) => setPop({ id: c.id, el, date: el.closest<HTMLElement>('.gcol')?.dataset.date ?? ymd(anchor) }),
     onMove: move,
     onStart: closePop,
   })
@@ -456,7 +458,7 @@ export default function CalendarPage() {
         </div>
       </div>
       {pop && popCourse && (
-        <QuickView c={popCourse} anchor={pop.el} day={pop.day} list={list} onMove={move} onClose={closePop} />
+        <QuickView c={popCourse} anchor={pop.el} date={pop.date} list={list} onMove={move} onClose={closePop} />
       )}
     </div>
   )

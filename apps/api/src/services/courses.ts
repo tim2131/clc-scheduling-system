@@ -22,8 +22,8 @@ export async function insertCourse(db: Db, sbx: string, c: CourseCreate) {
   await exec(
     db,
     `INSERT INTO courses (sandbox_id, id, term, type, name, level, start_hour, duration, teacher_id, room_id, cap,
-       repeat_rule, repeat_until, repeat_count, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       repeat_rule, repeat_from, repeat_until, repeat_count, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       sbx,
       id,
@@ -37,6 +37,7 @@ export async function insertCourse(db: Db, sbx: string, c: CourseCreate) {
       c.room || null,
       c.cap,
       c.repeat.rule,
+      c.repeat.from,
       c.repeat.until,
       c.repeat.count,
       c.status,
@@ -55,7 +56,7 @@ export async function insertCourses(db: Db, sbx: string, list: CourseCreate[]) {
   await exec(
     db,
     `INSERT INTO courses (sandbox_id, id, term, type, name, level, start_hour, duration, teacher_id, room_id, cap,
-       repeat_rule, repeat_until, repeat_count, status) VALUES ?`,
+       repeat_rule, repeat_from, repeat_until, repeat_count, status) VALUES ?`,
     [
       rows.map((c) => [
         sbx,
@@ -70,6 +71,7 @@ export async function insertCourses(db: Db, sbx: string, list: CourseCreate[]) {
         c.room || null,
         c.cap,
         c.repeat.rule,
+        c.repeat.from,
         c.repeat.until,
         c.repeat.count,
         c.status,
@@ -99,6 +101,7 @@ export async function updateCourse(db: Db, sbx: string, id: string, patch: Parti
   if (patch.repeat)
     sets.push(
       ['repeat_rule', patch.repeat.rule],
+      ['repeat_from', patch.repeat.from],
       ['repeat_until', patch.repeat.until],
       ['repeat_count', patch.repeat.count],
     )

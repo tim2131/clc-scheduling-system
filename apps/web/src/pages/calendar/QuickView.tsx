@@ -1,7 +1,7 @@
 // 點課程出現的快速預覽卡
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { daysName, heat, overCap, repeatText, slotTag, timeRange, type Course } from '@sched/shared'
+import { daysName, dowOf, heat, occursOn, overCap, repeatText, slotTag, timeRange, type Course } from '@sched/shared'
 import { usePhone } from '../../lib/useMedia'
 import { useData } from '../../state/data'
 import { Icon } from '../../ui/Icon'
@@ -13,7 +13,7 @@ import { openTimePicker } from './TimePicker'
 export function QuickView({
   c,
   anchor,
-  day,
+  date,
   list,
   onMove,
   onClose,
@@ -21,7 +21,7 @@ export function QuickView({
   c: Course
   anchor: HTMLElement
   /** 點的是星期幾那一欄 */
-  day: number
+  date: string
   list: Course[]
   onMove: Parameters<typeof openTimePicker>[1]
   onClose: () => void
@@ -34,7 +34,9 @@ export function QuickView({
   const rm = d.rById(c.room)
   /** 已結束的季別只能查看 */
   const admin = d.can('admin') && !d.locked
-  const same = list.filter((x) => x.days.includes(day) && x.start < c.start + c.dur && c.start < x.start + x.dur)
+  /** 點的那一天實際有上的課 */
+  const today = list.filter((x) => occursOn(x, date, d.cur))
+  const same = today.filter((x) => x.start < c.start + c.dur && c.start < x.start + x.dur)
 
   useLayoutEffect(() => {
     const p = ref.current
@@ -97,7 +99,7 @@ export function QuickView({
             <p>
               {daysName(c.days)}・{timeRange(c)}（{slotTag(String(c.slot))}）
               <br />
-              <span className="muted">{repeatText(c.repeat, d.termById(c.term))}</span>
+              <span className="muted">{repeatText(c, d.termById(c.term))}</span>
             </p>
           </div>
           <Icon n="user" c="#4a5b66" />
@@ -138,7 +140,11 @@ export function QuickView({
             </button>
           )}
           {admin && same.length > 1 && (
-            <button type="button" className="btn sm ol" onClick={go(() => openSlotCompare(list, day, c.start))}>
+            <button
+              type="button"
+              className="btn sm ol"
+              onClick={go(() => openSlotCompare(today, dowOf(date), c.start))}
+            >
               同時段比對（{same.length} 班）
             </button>
           )}

@@ -541,6 +541,59 @@ describe('教師、教室、設定', () => {
     await v.post('/api/rooms', { id: '26303', name: 'x', cap: 10, bld: '', eq: [], open: '', st: '正常' }).expect(409)
   })
 
+  it('重複設定：隔週、開始日期存得起來，沒有上課日或超出季別就擋下', async () => {
+    const a = await as('admin')
+    const term = (await a.boot()).terms.find((t) => t.id === T)!
+    const repeat = { rule: '每兩週', from: addDays(term.start, 7), until: null, count: 3 }
+    const elective = { ...newCourse, type: '選修', name: '書法與文化', days: [4], start: 15, students: [], repeat }
+    const made = await a.post('/api/courses', { courses: [elective] }).expect(201)
+    const id = made.body.ids[0] as string
+    expect(cById(made.body.courses, id).repeat).toEqual(repeat)
+    // 換時間不會動到重複設定
+    const moved = await a.patch('/api/courses/' + id, { days: [5] }).expect(200)
+    expect(cById(moved.body.courses, id).repeat).toEqual(repeat)
+    const bad = (r: object) =>
+      a.put('/api/courses/group', { ids: [id], courses: [{ ...elective, id, repeat: { ...repeat, ...r } }] })
+    await bad({ from: addDays(term.end, 3) }).expect(400)
+    await bad({ count: null, until: term.start }).expect(400)
+    const saved = await bad({ rule: '不重複', from: null, count: null }).expect(200)
+    expect(cById(saved.body.courses, id).repeat).toEqual({ rule: '不重複', from: null, until: null, count: null })
+  })
+
+  it('教室借用：有課、已借出、非開放時段不能借；可以編輯、取消', async () => {
+    const v = await as('admin')
+    const boot = async () => (await v.get('/api/bootstrap' + q(T)).expect(200)).body
+    const { loans, today } = await boot()
+    expect(loans.length).toBeGreaterThan(3)
+    // 找本季之後的一個週三：301 上午沒有課
+    const day = (n: number) => new Date(Date.parse(today) + n * 864e5).toISOString().slice(0, 10)
+    const wed = [...Array(7).keys()].map((i) => day(i + 7)).find((d) => new Date(d).getUTCDay() === 3)!
+    const one = { room: '301', start: wed, end: wed, from: 10, to: 12, who: '圖書館', why: '新書發表' }
+    const r = await v.post('/api/loans', one).expect(201)
+    const made = r.body.loans.find((l: { id: number }) => l.id === r.body.id)
+    expect(made).toMatchObject(one)
+    // 同一時段再借：擋下，說明借給誰
+    const again = await v.post('/api/loans', { ...one, from: 11, to: 13, who: '體育室' }).expect(409)
+    expect(JSON.stringify(again.body)).toContain('已借給圖書館')
+    // 不在開放時段、過去的日期、時間顛倒、維護中的教室
+    await v.post('/api/loans', { ...one, from: 17, to: 18 }).expect(409)
+    await v.post('/api/loans', { ...one, start: day(-3), end: day(-3) }).expect(409)
+    await v.post('/api/loans', { ...one, from: 12, to: 10 }).expect(400)
+    await v.post('/api/loans', { ...one, room: '303' }).expect(409)
+    // 編輯自己那一筆不算重複
+    const e = await v.put('/api/loans/' + made.id, { ...one, to: 13 }).expect(200)
+    expect(e.body.loans.find((l: { id: number }) => l.id === made.id).to).toBe(13)
+    const del = await v.del('/api/loans/' + made.id).expect(200)
+    expect(del.body.loans).toHaveLength(loans.length)
+    // 已經結束的只能看
+    const old = loans.find((l: { end: string }) => l.end < today)
+    if (old) await v.del('/api/loans/' + old.id).expect(409)
+    // 老師看不到、也不能登記
+    const t = await as('teacher')
+    expect((await t.get('/api/bootstrap').expect(200)).body.loans).toEqual([])
+    await t.post('/api/loans', one).expect(403)
+  })
+
   it('排序規則與開班決定', async () => {
     const v = await as('admin')
     expect((await v.patch('/api/settings', { sort: 'name' }).expect(200)).body.settings.sort).toBe('name')
