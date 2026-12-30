@@ -32,6 +32,7 @@ import {
   WISH_NAMES,
   wishRank,
   type Course,
+  type CourseStatus,
   type CourseType,
   type Student,
   type StudentType,
@@ -63,6 +64,7 @@ import {
   type B,
   type Cls,
 } from './model'
+import { found } from '../../lib/search'
 
 /** 以網址和季別當 key：從「新增」切到「編輯」、換一門課或換季別時，狀態整個重來 */
 export default function BuilderRoute() {
@@ -148,7 +150,6 @@ function BuilderPage() {
     return !at ? 0 : at.some((x) => x.hit) ? 2 : 1
   }
   const f = b.sf
-  const q = f.q.trim().toLowerCase()
   const students = sortStudents(
     d.students.filter(
       (s) =>
@@ -160,7 +161,7 @@ function BuilderPage() {
         (f.special === ALL || s.special === f.special) &&
         (f.code === ALL || f.code.split(',').includes(s.code)) &&
         (f.place === ALL || (f.place === '未編班') === !seats.has(s.id)) &&
-        (!q || (s.zh + s.en + s.id).toLowerCase().includes(q)),
+        found(f.q, s.zh, s.en, s.id),
     ),
     d.settings,
   )
@@ -434,10 +435,40 @@ function BuilderPage() {
   }
 
   /* ---------- 儲存 ---------- */
-  async function save() {
-    const list = (bad: (c: Cls) => boolean) => b.classes.map((c, i) => (bad(c) ? code(i) : '')).filter(Boolean)
+  /** 目前排的這一班是草稿：儲存就是發布 */
+  const isDraft = isEdit && cur.st === '草稿'
+  // 同時段多班一起編輯時，存草稿／發布只影響目前選的班和新加的班，其他班維持原本的狀態
+  const mineToo = (c: Cls, i: number) => i === b.active || !c.st
+  async function saveDraft() {
+    if (isEdit && cur.st === '正常') {
+      const ok = await confirmBox({
+        title: '改存成草稿',
+        okText: '存成草稿',
+        msg: '這門課已經發布。改存成草稿後，老師會暫時看不到這門課，要重新發布才會出現。',
+      })
+      if (!ok) return
+    }
+    return save('草稿')
+  }
+  async function save(status: CourseStatus = '正常') {
+    const stOf = (c: Cls, i: number) => (mineToo(c, i) ? status : c.st!)
+    const list = (bad: (c: Cls) => boolean) =>
+      b.classes.map((c, i) => (stOf(c, i) === '正常' && bad(c) ? code(i) : '')).filter(Boolean)
+    const later = (
+      <>
+        <br />
+        還沒決定的話，可以先按「存成草稿」。
+      </>
+    )
     const miss = list((c) => !c.teacher || !c.room)
-    if (miss.length) return alertBox('資料未完成', `${miss.join('、')} 尚未排入教師或教室，請完成後再儲存。`)
+    if (miss.length)
+      return alertBox(
+        '資料未完成',
+        <>
+          {miss.join('、')} 尚未排入教師或教室，請完成後再儲存。
+          {later}
+        </>,
+      )
     const none = elective ? [] : list((c) => !c.students.length)
     if (none.length)
       return alertBox(
@@ -446,10 +477,11 @@ function BuilderPage() {
           {none.join('、')} 還沒有排入學生。
           <br />
           只有選修課可以不排學生；{tour ? '團體' : '小班'}課程需要排入學生才能儲存。
+          {later}
         </>,
       )
     const name = b.subject
-    const courses = b.classes.map((c) => ({
+    const courses = b.classes.map((c, i) => ({
       ...(c.id ? { id: c.id } : {}),
       term: d.term,
       type: b.type,
@@ -463,7 +495,7 @@ function BuilderPage() {
       cap: b.cap,
       students: elective ? [] : c.students,
       repeat: repeatOf(d, b),
-      status: '正常',
+      status: stOf(c, i),
     }))
     setSaving(true)
     const r = await run(
@@ -478,9 +510,8 @@ function BuilderPage() {
     nav(b.plan ? '/students/compare' : '/calendar')
     // 等換頁完成再提示，否則會被換頁時的「關閉彈窗」一起關掉
     setTimeout(() => {
-      toast(
-        `${isEdit ? '已更新課程' : '已建立課程'}：${made.map((c) => c.code).join('、')} ${name}（${daysName(b.days)}）`,
-      )
+      const did = status === '草稿' ? '已儲存草稿' : isDraft ? '已發布課程' : isEdit ? '已更新課程' : '已建立課程'
+      toast(`${did}：${made.map((c) => c.code).join('、')} ${name}（${daysName(b.days)}）`)
       const hit = conflicts(r.courses, d.terms).some((x) => r.ids.includes(x.a.id) || r.ids.includes(x.b.id))
       if (hit) openConflicts('衝堂提醒', '課程已儲存，目前有以下衝突：', r.ids)
     }, 250)
@@ -565,7 +596,7 @@ function BuilderPage() {
               title="清單沒有的課程，可以直接新增"
               onClick={() => openSubjectForm({ kind, onDone: (name) => set({ subject: name }) })}
             >
-              <Icon n="plus" /> 新增名稱
+              <Icon n="plus" /> <span>新增名稱</span>
             </button>
           </div>
         </div>
@@ -1230,12 +1261,16 @@ function BuilderPage() {
   const cancel = () => nav(isEdit ? '/courses' : b.plan ? '/students/compare' : '/calendar')
   const buttons = (
     <div className="row bbtns">
-      <button type="button" className="btn big ok" disabled={saving} onClick={save}>
-        <Icon n="save" /> {saving ? '儲存中…' : '儲存課程'}
+      <button type="button" className="btn big ok" disabled={saving} onClick={() => save()}>
+        <Icon n="save" /> {saving ? '儲存中…' : isDraft ? '儲存並發布' : '儲存課程'}
+      </button>
+      <button type="button" className="btn big ol2" disabled={saving} onClick={saveDraft}>
+        <Icon n="draft" /> 存成草稿
       </button>
       <button type="button" className="btn big grey" onClick={cancel}>
         <Icon n="undo" /> 返回取消
       </button>
+      <p className="bdn">還沒排完可以先存成草稿，發布後老師才會在自己的課表看到這門課。</p>
     </div>
   )
   const section = (k: Sec, title: string, body: ReactNode) => (
@@ -1304,7 +1339,9 @@ function BuilderPage() {
         clear={(k) => setCls(b.active, k === 't' ? { teacher: '' } : { room: '' })}
         pick={(id, on) => set({ picks: on ? [...b.picks, id] : b.picks.filter((x) => x !== id) })}
         addPicked={() => addStudents(b.picks, b.active)}
-        save={save}
+        save={() => save()}
+        saveDraft={saveDraft}
+        saveText={isDraft ? '儲存並發布' : '儲存課程'}
         saving={saving}
         onCancel={cancel}
       />
@@ -1328,6 +1365,7 @@ function BuilderPage() {
     <div ref={root} className="bedit">
       <div className="ph">
         編輯課程：{b.was}
+        {isDraft && <span className="pill p-draft">草稿</span>}
         <span className="sub">
           {b.classes.map((_, i) => code(i)).join('、')}・{d.term}
         </span>

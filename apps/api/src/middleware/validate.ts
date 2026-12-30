@@ -13,6 +13,12 @@ export function body<S extends z.ZodType>(req: Request, schema: S): z.infer<S> {
   return r.data
 }
 
+/** 網址裡的季別名稱（含中文、空白） */
+export const termParam = (req: Request) => {
+  const v = req.params.id
+  if (typeof v !== 'string' || !v || v.length > 24) throw badRequest('季別不正確')
+  return v
+}
 export const param = (req: Request, key: string) => {
   const v = req.params[key]
   if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{1,16}$/.test(v)) throw badRequest('代碼格式不正確')

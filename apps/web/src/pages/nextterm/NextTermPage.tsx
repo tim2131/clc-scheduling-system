@@ -1,6 +1,6 @@
 // 自動分配下一季：選範圍 → 學生升級預覽 → 確認課表 → 發佈（下一季自成一季，不影響本季）
-import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   conflictLabel,
   conflicts,
@@ -8,6 +8,8 @@ import {
   planNextTerm,
   recode,
   STUDENT_TYPES,
+  termLabel,
+  termsOverlap,
   timeLabel,
   type Conflict,
   type Course,
@@ -18,12 +20,13 @@ import {
   type Term,
 } from '@sched/shared'
 import { api } from '../../lib/api'
-import { run, useData, usePatch } from '../../state/data'
-import { setViewTerm } from '../../state/view'
+import { showTerm } from '../../layout/ProgramBar'
+import { run, useData, usePatch, type Data } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { FormBody } from '../../ui/FormBody'
 import { confirmBox, openModal, toast } from '../../ui/store'
 import { Codes, Options, Panel, TypeChip, usePager } from '../common'
+import { openYearAdd } from '../settings/TermsTab'
 
 const SCOPES: [NextTermScope, string, string][] = [
   ['structure', '僅複製課程結構', '課程名稱、級數、時段、教室；不含教師與學生'],
@@ -38,39 +41,102 @@ const PILL: Partial<Record<StudentPlanStatus, string>> = {
 }
 const TYPES = ['cont', 'ret', 'new'] as StudentType[]
 
-// 離開頁面再回來時，保留目前做到哪裡
-const NT = {
+// 離開頁面再回來時，保留目前做到哪裡；換了來源或目標季別就重來
+const fresh = () => ({
   step: 1,
   scope: 'students' as NextTermScope,
   over: {} as Record<string, { teacher?: string; room?: string }>,
   to: {} as Record<string, string>,
   ok: [] as string[],
   waiting: 0,
-}
+})
+const NT = { key: '', target: '', ...fresh() }
+
+/** 可以當來源的季別：有課表，而且後面還有沒結束的季別 */
+const sourcesOf = (d: Data) =>
+  d
+    .termsOf('reg')
+    .filter((t) => d.classesIn(t.id).length > 0 && d.termsOf('reg').some((x) => x.start > t.start && !d.ended(x)))
 
 export default function NextTermPage() {
   const d = useData()
-  const nav = useNavigate()
-  // 一律由本季帶到下一季；正在看別的季別時先切回本季
-  if (d.term !== d.base.id)
-    return (
-      <Panel title="[自動分配下一季課程]">
-        <p>自動分配以本季（{d.base.id}）的課程為來源，請先切回本季。</p>
-        <button type="button" className="btn pri" onClick={() => setViewTerm('')}>
-          切換到{d.base.id}
-        </button>
-      </Panel>
-    )
-  if (!d.next)
-    return (
-      <Panel title="[自動分配下一季課程]">
-        <p>還沒有設定下一季的日期，請先到系統設定的「季別行事曆」新增。</p>
-        <button type="button" className="btn pri" onClick={() => nav('/settings/terms')}>
-          前往季別行事曆
-        </button>
-      </Panel>
-    )
-  return <Wizard next={d.next} />
+  const [params, setParams] = useSearchParams()
+  const sources = sourcesOf(d)
+  const targets = d.termsOf('reg').filter((t) => t.start > d.cur.start && !d.ended(t))
+  const [picked, setPicked] = useState({
+    from: params.get('from') ?? d.term,
+    to: params.get('to') ?? (NT.key.startsWith(d.term + '>') ? NT.target : ''),
+  })
+  const from = params.get('from')
+  const ask = !!from && from !== d.term && sources.some((t) => t.id === from)
+  // 從其他頁帶進來的來源季別：切過去之後把網址清乾淨
+  // 發佈完離開再回來，從頭開始，不要停在上次的完成畫面
+  useEffect(
+    () => () => {
+      if (NT.step === 4) NT.step = 1
+    },
+    [],
+  )
+  useEffect(() => {
+    if (ask) showTerm(d, from)
+    else if (params.size) setParams({}, { replace: true })
+  }, [ask, d.term]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (ask) return null
+  // 換了來源季別，目標就回到它的下一季
+  const next = targets.find((t) => picked.from === d.term && t.id === picked.to) ?? targets[0]
+  if (d.program !== 'reg' || !next || !sources.some((t) => t.id === d.term))
+    return <NoSource sources={sources} none={d.program === 'reg' && !next} />
+  const key = d.term + '>' + next.id
+  if (NT.key !== key) Object.assign(NT, fresh(), { key, target: next.id })
+  return (
+    <Wizard
+      key={key}
+      next={next}
+      sources={sources}
+      targets={targets}
+      onTarget={(to) => setPicked({ from: d.term, to })}
+    />
+  )
+}
+
+/** 還不能分配：下一季還沒建立，或目前看的季別沒有課表 */
+function NoSource({ sources, none }: { sources: Term[]; none: boolean }) {
+  const d = useData()
+  const s = sources.at(-1)
+  return (
+    <Panel title="[自動分配下一季課程]">
+      <div className="note blue">
+        <Icon n="info" c="#4a5b66" />
+        <div>
+          {none ? (
+            <>
+              <b>{d.term}之後的季別還沒建立</b>
+              <br />
+              要先新增年度，才能自動分配下一季。
+              <div style={{ marginTop: 8 }}>
+                <button type="button" className="btn sm blue" onClick={() => openYearAdd()}>
+                  <Icon n="plus" /> 新增年度
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <b>{d.term}沒有可以分配的課程</b>
+              <br />
+              {s ? '請先選有課表的季別當來源。' : '請先新增課程。'}
+              {s && (
+                <div style={{ marginTop: 8 }}>
+                  <button type="button" className="btn sm blue" onClick={() => showTerm(d, s.id)}>
+                    從{s.id}開始
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </Panel>
+  )
 }
 
 function StudentForm({
@@ -166,18 +232,31 @@ function ClassForm({
   )
 }
 
-function Wizard({ next }: { next: Term }) {
+function Wizard({
+  next,
+  sources,
+  targets,
+  onTarget,
+}: {
+  next: Term
+  sources: Term[]
+  targets: Term[]
+  onTarget: (id: string) => void
+}) {
   const d = useData()
   const patch = usePatch()
   const nav = useNavigate()
-  const published = next.state !== 'closed'
+  /** 已經由這個來源發佈過，不能重複發佈 */
+  const published = next.from === d.term
+  /** 目標季別原本就有的課，發佈後會保留 */
+  const had = d.courses.filter((c) => c.term === next.id)
   const [st, setSt] = useState(NT)
   const [busy, setBusy] = useState(false)
   const set = (p: Partial<typeof NT>) => {
     Object.assign(NT, p)
     setSt({ ...NT })
   }
-  const step = published ? 4 : Math.min(st.step, 3)
+  const step = published ? (st.step === 4 ? 4 : 1) : Math.min(st.step, 3)
   const go = (n: number) => {
     set({ step: n })
     window.scrollTo(0, 0)
@@ -195,8 +274,9 @@ function Wizard({ next }: { next: Term }) {
       roomCap: (id) => d.rById(roomOf(id))?.cap ?? Infinity,
     })
     // 下一季的草稿課表，用來檢查衝堂
-    const draft = recode(
-      plan.map.map((m) => ({
+    const made = recode([
+      ...had,
+      ...plan.map.map((m) => ({
         ...m.src,
         id: 'N' + m.src.id,
         term: next.id,
@@ -205,8 +285,12 @@ function Wizard({ next }: { next: Term }) {
         room: roomOf(m.src.id),
         students: plan.seats[m.src.id]!,
       })),
-    )
-    return { plan, draft, cf: conflicts(draft, d.terms) }
+    ])
+    const mine = (c: Course) => c.id.startsWith('N')
+    // 目標季別已有的課、同一段期間其他類別的課都要一起檢查
+    const others = d.courses.filter((c) => c.term !== next.id && termsOverlap(d.termById(c.term)!, next))
+    const cf = conflicts([...made, ...others], d.terms).filter((x) => mine(x.a) || mine(x.b))
+    return { plan, draft: made.filter(mine), cf }
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const { plan, draft, cf } = useMemo(() => make(over), [d, st])
@@ -271,7 +355,7 @@ function Wizard({ next }: { next: Term }) {
           clashes={(v) => clashes(id, v)}
           onSave={(v) => {
             set({ over: { ...over, [id]: v } })
-            toast(`${c.code} 已改為 ${d.tName(v.teacher) || '待指派'}・${v.room}`)
+            toast(`${c.code} 已改為 ${d.tName(v.teacher)}・${d.rName(v.room)}`)
           }}
         />
       ),
@@ -294,6 +378,8 @@ function Wizard({ next }: { next: Term }) {
     setBusy(true)
     const r = await run(
       api.post<{ courses: Course[]; terms: Term[]; waiting: number }>('/nextterm/publish', {
+        from: d.term,
+        to: next.id,
         scope,
         overrides: over,
         studentTo: to,
@@ -324,13 +410,55 @@ function Wizard({ next }: { next: Term }) {
           <div className="grid2">
             <div className="fld">
               <label htmlFor="ntFrom">來源季別：</label>
-              <input className="in" id="ntFrom" value={d.term + '（目前）'} readOnly />
+              <select className="in" id="ntFrom" value={d.term} onChange={(e) => showTerm(d, e.target.value)}>
+                <Options items={sources.map((t) => [t.id, termLabel(d.terms, t, d.today)] as const)} />
+              </select>
             </div>
             <div className="fld">
               <label htmlFor="ntTo">目標季別：</label>
-              <input className="in" id="ntTo" value={next.id} readOnly />
+              <select className="in" id="ntTo" value={next.id} onChange={(e) => onTarget(e.target.value)}>
+                <Options items={targets.map((t) => [t.id, termLabel(d.terms, t, d.today)] as const)} />
+              </select>
             </div>
           </div>
+          {published ? (
+            <div className="note blue" style={{ marginTop: 16 }}>
+              <Icon n="check" c="#28737d" />
+              <div>
+                <b>
+                  {next.id}已經由{d.term}發佈過
+                </b>
+                <br />
+                要調整請到課程管理。要排下一季，請改選來源季別。
+                <div className="row" style={{ marginTop: 8, gap: 10 }}>
+                  <button
+                    type="button"
+                    className="btn sm blue"
+                    onClick={() => {
+                      showTerm(d, next.id)
+                      nav('/courses')
+                    }}
+                  >
+                    到{next.id}的課程管理
+                  </button>
+                  {sources.some((t) => t.id === next.id) && (
+                    <button type="button" className="btn sm ol2" onClick={() => showTerm(d, next.id)}>
+                      改從{next.id}繼續往下排
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            had.length > 0 && (
+              <div className="note amb" style={{ marginTop: 16 }}>
+                <Icon n="info" c="#b7770f" />
+                <div>
+                  {next.id}已經有 <b>{had.length} 門課</b>，發佈後會保留，並加入這次產生的班別。
+                </div>
+              </div>
+            )
+          )}
           <h3 style={{ marginTop: 26 }}>續讀調查</h3>
           <div className="box svy">
             <dl>
@@ -349,10 +477,14 @@ function Wizard({ next }: { next: Term }) {
                 </dd>
               </div>
             </dl>
-            <button type="button" className="btn sm ol2" onClick={() => nav('/reports/import?type=renew')}>
-              <Icon n="importFile" /> 匯入續讀調查結果
-            </button>
-            <p className="small muted">先匯入舊生的續讀意願和時段志願序，系統排完舊生後，再到下一季分批匯入新生。</p>
+            {!d.locked && (
+              <button type="button" className="btn sm ol2" onClick={() => nav('/reports/import?type=renew')}>
+                <Icon n="importFile" /> 匯入續讀調查結果
+              </button>
+            )}
+            <p className="small muted">
+              每一季各自匯入：先匯入{d.term}舊生的續讀意願和時段志願序，系統排完舊生後，再到{next.id}分批匯入新生。
+            </p>
           </div>
           <h3 style={{ marginTop: 26 }}>複製範圍</h3>
           <div className="grid3" role="radiogroup" aria-label="複製範圍">
@@ -413,7 +545,7 @@ function Wizard({ next }: { next: Term }) {
             </p>
           </div>
           <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <button type="button" className="btn big pri" onClick={() => go(2)}>
+            <button type="button" className="btn big pri" disabled={published} onClick={() => go(2)}>
               下一步 <Icon n="arrow" />
             </button>
           </div>
@@ -464,7 +596,7 @@ function Wizard({ next }: { next: Term }) {
             <table className="tbl z nw">
               <thead>
                 <tr>
-                  <th>本季課程／級數</th>
+                  <th>來源課程／級數</th>
                   <th>時段</th>
                   <th>下一季課程／級數</th>
                   <th>教師</th>
@@ -663,8 +795,8 @@ function Wizard({ next }: { next: Term }) {
           <Icon n="check" c="#28737d" style={{ width: 80, height: 80, margin: '0 auto 14px', display: 'block' }} />
           <h2 style={{ justifyContent: 'center', display: 'flex' }}>{next.id}預排課表已發佈</h2>
           <p>
-            已產生 {d.courses.filter((c) => c.term === next.id).length} 個班別；確定續讀的延續生已自動分配，回流生{' '}
-            {cnt('ret')} 位待老師確認，新生 {cnt('new')} 位已送智慧分班。
+            已產生 {plan.map.length} 個班別；確定續讀的延續生已自動分配，回流生 {cnt('ret')} 位待老師確認，新生{' '}
+            {cnt('new')} 位已送智慧分班。
             {st.waiting > 0 && (
               <>
                 <br />
@@ -675,7 +807,7 @@ function Wizard({ next }: { next: Term }) {
           <div className="row" style={{ justifyContent: 'center' }}>
             {(
               [
-                ['查看下一季課表', '/calendar', 'ol'],
+                [`查看${next.id}課表`, '/calendar', 'ol'],
                 ['前往智慧分班', '/students?wait=1', 'ol'],
                 ['匯入新生名單', '/reports/import?type=students', 'pri'],
               ] as const
@@ -685,7 +817,7 @@ function Wizard({ next }: { next: Term }) {
                 type="button"
                 className={'btn ' + cls}
                 onClick={() => {
-                  setViewTerm(next.id)
+                  showTerm(d, next.id)
                   nav(url)
                 }}
               >
@@ -696,7 +828,13 @@ function Wizard({ next }: { next: Term }) {
           <p className="small muted" style={{ marginTop: 18 }}>
             新生可以分好幾批匯入，判定級數後在學生管理按「自動編班」，就會排進剩下的名額。
             <br />
-            下一季已經自成一季，之後的調整不會影響本季。每個示範環境只能發佈一次；想重來可以從帳號選單「還原示範資料」。
+            {next.id}已經自成一季，之後的調整不會影響{d.term}。
+            {targets.length > 1 && (
+              <>
+                <br />
+                要接著排再下一季，等{next.id}的續讀調查結束後，把來源季別改成{next.id}就可以。
+              </>
+            )}
           </p>
         </div>
       )}

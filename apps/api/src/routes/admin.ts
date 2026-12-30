@@ -1,7 +1,6 @@
 // 系統設定：帳號、日誌、排課規則
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
-import { randomBytes } from 'node:crypto'
 import {
   accountCreateSchema,
   accountPatchSchema,
@@ -14,6 +13,7 @@ import {
 import { exec, pool, q, type Row } from '../db/pool'
 import { audit } from '../lib/audit'
 import { badRequest, conflict, notFound } from '../lib/errors'
+import { tempPassword } from '../lib/password'
 import { requireRole, toRoles } from '../middleware/auth'
 import { body } from '../middleware/validate'
 import { loadSettings } from '../services/repo'
@@ -33,6 +33,7 @@ const toAccount = (r: Row): Account => ({
         : r.must_change_pw
           ? '首次登入待變更密碼'
           : '啟用',
+  resetRequested: r.status !== '停用' && !!r.reset_requested_at,
   lastLoginAt: (r.last_login_at as string)?.slice(0, 16) ?? null,
 })
 
@@ -68,7 +69,7 @@ adminRouter.post('/accounts', requireRole('admin'), async (req, res) => {
   }
   if ((await q(pool, 'SELECT 1 FROM users WHERE sandbox_id = ? AND username = ?', [sbx, v.username])).length)
     throw conflict('帳號已存在')
-  const temp = randomBytes(9).toString('base64url') + '#1a'
+  const temp = tempPassword()
   await exec(
     pool,
     'INSERT INTO users (sandbox_id, username, name, roles, teacher_id, password_hash, must_change_pw) VALUES (?, ?, ?, ?, ?, ?, 1)',
@@ -125,19 +126,26 @@ adminRouter.patch('/accounts/:id', requireRole('admin'), async (req, res) => {
   res.json({ accounts: await listAccounts(sbx) })
 })
 
-/** 重設密碼：示範環境不寄信，直接解除鎖定並要求下次登入變更 */
+/** 重設密碼：不寄信，直接給管理者一組臨時密碼轉交本人；原本的密碼和登入立刻失效，下次登入必須變更 */
 adminRouter.post('/accounts/:id/reset-password', requireRole('admin'), async (req, res) => {
   const id = accountId(req.params.id)
   const sbx = req.sandbox!.id
+  if (id === req.user!.id) throw badRequest('自己的密碼請用右上角帳號選單的「變更密碼」修改')
   const [u] = await q(
     pool,
     "SELECT * FROM users WHERE sandbox_id = ? AND id = ? AND FIND_IN_SET('student', roles) = 0",
     [sbx, id],
   )
   if (!u) throw notFound('找不到這個帳號')
-  await exec(pool, 'UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = ?', [id])
-  await audit(req, '安全', `寄送密碼重設連結給 ${u.username}`)
-  res.json({ accounts: await listAccounts(sbx), message: `已寄送密碼重設連結給 ${u.username}` })
+  const temp = tempPassword()
+  await exec(
+    pool,
+    `UPDATE users SET password_hash = ?, must_change_pw = 1, pw_changed = 1, reset_requested_at = NULL,
+       failed_attempts = 0, locked_until = NULL, token_version = token_version + 1 WHERE id = ?`,
+    [await bcrypt.hash(temp, BCRYPT_COST), id],
+  )
+  await audit(req, '安全', `重設 ${u.username} 的密碼`)
+  res.json({ accounts: await listAccounts(sbx), tempPassword: temp })
 })
 
 adminRouter.get('/logs', requireRole('admin'), async (req, res) => {

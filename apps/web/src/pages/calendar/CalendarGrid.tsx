@@ -1,7 +1,20 @@
 // 週／日格線、月曆、列表：行事曆頁和老師的「我的課表」共用
 import type { CSSProperties } from 'react'
-import { DAYS, daysName, heat, hs, NO_LEVEL, occursOn, overCap, slotsOf, timeRange, type Course } from '@sched/shared'
-import { ymd } from '../../lib/date'
+import {
+  dayOff,
+  DAYS,
+  daysName,
+  heat,
+  hs,
+  NO_LEVEL,
+  occursOn,
+  overCap,
+  slotsOf,
+  timeRange,
+  type Course,
+} from '@sched/shared'
+import { isEnglish } from '../../i18n'
+import { now as clock, ymd } from '../../lib/date'
 import type { Data } from '../../state/data'
 import { openCourseView } from './CourseView'
 import { dAdd, GC, gLayout, md, monOf, sameD, wdOf } from './calendarUtil'
@@ -11,7 +24,14 @@ function GEvent({ c, k, n, drag, d }: { c: Course; k: number; n: number; drag: b
   const over = overCap(c, rm)
   return (
     <div
-      className={'gev ' + heat(c) + (d.isConf(c) ? ' cf' : '') + (n >= 2 ? ' par' : '') + (c.dur === 1 ? ' sh' : '')}
+      className={
+        'gev ' +
+        heat(c) +
+        (d.isConf(c) ? ' cf' : '') +
+        (n >= 2 ? ' par' : '') +
+        (c.dur === 1 ? ' sh' : '') +
+        (c.status === '草稿' ? ' dr' : '')
+      }
       data-c={c.id}
       style={{
         top: (c.start - GC.H0) * GC.RH + 1,
@@ -35,9 +55,15 @@ function GEvent({ c, k, n, drag, d }: { c: Course; k: number; n: number; drag: b
       </div>
       <div className="g2">{timeRange(c)}</div>
       <div className="g3">
-        <span>{c.room}</span>
-        <i>・</i>
-        <span>{d.tName(c.teacher)}</span>
+        {!c.room && !c.teacher && n >= 2 ? (
+          <span>未排</span>
+        ) : (
+          <>
+            <span>{c.room || (n >= 2 ? '未排' : '未排教室')}</span>
+            <i>・</i>
+            <span>{c.teacher ? d.tName(c.teacher) : n >= 2 ? '未排' : '未排教師'}</span>
+          </>
+        )}
       </div>
       <div className="g4" data-en={c.type === '選修' ? 'Open' : undefined}>
         {c.type === '選修' ? (
@@ -72,16 +98,20 @@ export function GGrid({
   const hrs: number[] = []
   for (let h = GC.H0; h < GC.H1; h++) hrs.push(h)
   const H = (GC.H1 - GC.H0) * GC.RH
-  const now = new Date()
+  const now = clock()
   const nowH = now.getHours() + now.getMinutes() / 60
   const cols = dates.map((dt) => {
     const day = ymd(dt)
-    const lay = gLayout(list.filter((c) => occursOn(c, day, d.cur)))
+    const on = day >= d.cur.start && day <= d.cur.end
+    // 停課的日子不顯示課程，也不能在當天新增
+    const stop = on ? dayOff(d.holidays, day) : undefined
+    const lay = gLayout(stop ? [] : list.filter((c) => occursOn(c, day, d.cur)))
     const most = Math.max(0, ...lay.map((o) => o.n))
     return {
       dt,
       wd: wdOf(dt),
-      on: day >= d.cur.start && day <= d.cur.end,
+      on,
+      stop,
       lay,
       // 同時段班級多的那天給寬一點
       w: most >= 4 ? 2.6 : most === 3 ? 2 : most === 2 ? 1.4 : 1,
@@ -117,14 +147,14 @@ export function GGrid({
           ))}
         </div>
         <div className="gcols">
-          {cols.map(({ dt, wd, on, lay }) => (
+          {cols.map(({ dt, wd, on, stop, lay }) => (
             <div
               key={+dt}
-              className={'gcol' + (sameD(dt, now) ? ' today' : '') + (on ? '' : ' off')}
+              className={'gcol' + (sameD(dt, now) ? ' today' : '') + (on ? '' : ' off') + (stop ? ' stop' : '')}
               data-d={wd}
               style={{ height: H }}
             >
-              {slots.map((s, i) => (
+              {(stop ? [] : slots).map((s, i) => (
                 <div
                   key={i}
                   className={'gslot' + (onSlot ? ' can' : '')}
@@ -148,6 +178,12 @@ export function GGrid({
                 <div className="gnow" style={{ top: (nowH - GC.H0) * GC.RH }} />
               )}
               {!on && <div className="goff">非上課期間</div>}
+              {stop && (
+                <div className="gstop">
+                  <b>停課</b>
+                  <span>{stop.name}</span>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -169,7 +205,7 @@ export function GMonth({
   onDay: (dt: Date) => void
   onCourse: (c: Course, el: HTMLElement) => void
 }) {
-  const now = new Date()
+  const now = clock()
   const first = monOf(new Date(anchor.getFullYear(), anchor.getMonth(), 1))
   return (
     <div className="gmon">
@@ -182,23 +218,38 @@ export function GMonth({
         {Array.from({ length: 42 }, (_, i) => {
           const dt = dAdd(first, i)
           const day = ymd(dt)
-          const evs = list.filter((c) => occursOn(c, day, d.cur)).sort((x, y) => x.start - y.start)
+          const stop = day >= d.cur.start && day <= d.cur.end ? dayOff(d.holidays, day) : undefined
+          const evs = stop ? [] : list.filter((c) => occursOn(c, day, d.cur)).sort((x, y) => x.start - y.start)
           const more = evs.length - 3
           return (
             <div
               key={day}
-              className={'gmd' + (dt.getMonth() !== anchor.getMonth() ? ' out' : '') + (sameD(dt, now) ? ' today' : '')}
+              className={
+                'gmd' +
+                (dt.getMonth() !== anchor.getMonth() ? ' out' : '') +
+                (sameD(dt, now) ? ' today' : '') +
+                (stop ? ' stop' : '')
+              }
             >
               <button type="button" className="gmn" aria-label={'檢視 ' + md(dt)} onClick={() => onDay(dt)}>
-                {dt.getDate() === 1 && (
-                  <span className="gm1">
-                    {dt.getMonth() + 1}
-                    <em>月</em>
-                    <i>/</i>
-                  </span>
-                )}
+                {dt.getDate() === 1 &&
+                  (isEnglish() ? (
+                    <span className="gm1">{dt.toLocaleString('en-US', { month: 'short' })} </span>
+                  ) : (
+                    <span className="gm1">
+                      {dt.getMonth() + 1}
+                      <em>月</em>
+                      <i>/</i>
+                    </span>
+                  ))}
                 {dt.getDate()}
               </button>
+              {stop && (
+                <div className="gmst">
+                  <b>停課</b>
+                  <span>{stop.name}</span>
+                </div>
+              )}
               {evs.slice(0, 3).map((c) => (
                 <span
                   key={c.id}
@@ -262,7 +313,7 @@ export function ListView({ list, d }: { list: Course[]; d: Data }) {
               <td>{c.level === NO_LEVEL ? '團體' : c.type}</td>
               <td>{d.tName(c.teacher)}</td>
               <td>
-                {c.room}
+                {c.room || <span className="muted">未排教室</span>}
                 {d.isConf(c) && (
                   <span className="chip red" style={{ marginLeft: 6 }}>
                     衝堂

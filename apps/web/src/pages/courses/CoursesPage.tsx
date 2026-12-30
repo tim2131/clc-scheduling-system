@@ -4,6 +4,7 @@ import {
   CLASS_MIN,
   COURSE_TYPES,
   DAYS,
+  draftMissing,
   levelName,
   LEVELS,
   lowClass,
@@ -14,12 +15,13 @@ import {
 } from '@sched/shared'
 import { api } from '../../lib/api'
 import { run, useData, usePatch } from '../../state/data'
-import { pickTerm } from '../../layout/ProgramBar'
+import { TermSelect } from '../../layout/ProgramBar'
 import { Icon } from '../../ui/Icon'
-import { closeModal, confirmBox, openModal, toast } from '../../ui/store'
+import { alertBox, closeModal, confirmBox, openModal, toast } from '../../ui/store'
 import { openCourseView, openExportPreview } from '../calendar/CourseView'
 import { Options, usePager } from '../common'
 import { openConflicts } from '../issues'
+import { found } from '../../lib/search'
 
 type Warn = { a: string; b: string; kind: string; codes: string[] }
 type CoursesRes = { courses: Course[]; warnings: Warn[] }
@@ -69,7 +71,7 @@ function NotifyForm({ ids }: { ids: string[] }) {
   return (
     <>
       <div className="mb">
-        <p>將通知 {ids.length} 門課程的授課教師與學生：</p>
+        <p>將以系統通知發給 {ids.length} 門課程的授課教師與學生，登入後就會看到：</p>
         <textarea className="in" id="ntMsg" value={msg} onChange={(e) => setMsg(e.target.value)} maxLength={300} />
       </div>
       <div className="mf">
@@ -80,7 +82,7 @@ function NotifyForm({ ids }: { ids: string[] }) {
             if (!msg.trim()) return toast('請輸入通知內容')
             if (await run(api.post('/courses/batch', { action: 'notify', ids, msg: msg.trim() }))) {
               closeModal()
-              toast(`已發送通知（${ids.length} 門課程）`)
+              toast(`已發送系統通知（${ids.length} 門課程）`)
             }
           }}
         >
@@ -150,7 +152,7 @@ export default function CoursesPage() {
             (!f.level || c.level === f.level) &&
             (!f.type || c.type === f.type) &&
             (f.status === '全部狀態' || c.status === f.status) &&
-            (!q || (c.name + c.code + c.room).includes(q)),
+            found(q, c.name, c.code, c.room, c.name + c.code),
         )
         .sort(
           (a, b) =>
@@ -201,11 +203,31 @@ export default function CoursesPage() {
     if (!batch) return toast('請選擇批次操作')
     if (!ids.length) return toast('請先勾選課程')
     if (batch === 'pub') {
-      const r = await run(api.post<CoursesRes>('/courses/batch', { action: 'publish', ids }))
-      if (r) {
+      const list = ids.map(d.cById).filter((c): c is Course => c?.status === '草稿')
+      if (!list.length) return toast('勾選的課程都已經發布，沒有草稿')
+      const wait = list.filter((c) => draftMissing(c).length)
+      const ok = list.filter((c) => !draftMissing(c).length)
+      if (ok.length) {
+        const r = await run(api.post<CoursesRes>('/courses/batch', { action: 'publish', ids: ok.map((c) => c.id) }))
+        if (!r) return
         patch.courses(r.courses)
-        toast(`已發布 ${ids.length} 門課程`)
+        toast(`已發布 ${ok.length} 門課程`)
       }
+      setSel(new Set(wait.map((c) => c.id)))
+      if (wait.length)
+        await alertBox(
+          '草稿還沒排完',
+          <>
+            {wait.map((c) => (
+              <span key={c.id}>
+                {`${c.code} ${c.name}：還沒排${draftMissing(c).join('、')}`}
+                <br />
+              </span>
+            ))}
+            <br />
+            排完後再發布。按課程的「編輯」可以繼續排。
+          </>,
+        )
       return
     }
     if (batch === 'notify')
@@ -239,17 +261,7 @@ export default function CoursesPage() {
           setQ('')
         }}
         fields={[
-          [
-            '季別',
-            <select
-              className="in"
-              id="cfTerm"
-              value={term}
-              onChange={(e) => pickTerm(d, d.termById(e.target.value)!, nav)}
-            >
-              <Options items={d.terms.filter((t) => t.program === d.program).map((t) => t.id)} />
-            </select>,
-          ],
+          ['季別', <TermSelect key="term" id="cfTerm" />],
           [
             '上課時段',
             <select
@@ -304,37 +316,41 @@ export default function CoursesPage() {
           <button className="btn tb ol2" id="clExp" onClick={() => openExportPreview('課程總表', 'Excel', rows)}>
             <Icon n="export" /> 匯出課程
           </button>
-          <Link className="btn tb ol2" to="/reports/import?type=courses">
-            <Icon n="importFile" /> 匯入開課總表
-          </Link>
-          <button className="btn tb ok" id="clNew" onClick={() => nav('/builder')}>
-            <Icon n="plus" /> 新增課程
-          </button>
-          <button
-            className="btn tb rd"
-            id="clDel"
-            onClick={() => (sel.size ? del([...sel]) : toast('請先勾選要刪除的課程'))}
-          >
-            <Icon n="trash" /> 刪除課程
-          </button>
-          <span className="bsel">
-            <select
-              className="in"
-              id="clBatch"
-              aria-label="批次操作"
-              value={batch}
-              onChange={(e) => setBatch(e.target.value)}
-            >
-              <option value="">批次操作（已勾選 {sel.size}）</option>
-              <option value="pub">批次排課（發布草稿）</option>
-              <option value="room">批次更換教室</option>
-              <option value="notify">批次發送通知</option>
-            </select>
-            <button className="btn tb ol2" id="clRun" onClick={runBatch}>
-              執行
-            </button>
-          </span>
-          {d.term === d.base.id && (
+          {!d.locked && (
+            <>
+              <Link className="btn tb ol2" to="/reports/import?type=courses">
+                <Icon n="importFile" /> 匯入開課總表
+              </Link>
+              <button className="btn tb ok" id="clNew" onClick={() => nav('/builder')}>
+                <Icon n="plus" /> 新增課程
+              </button>
+              <button
+                className="btn tb rd"
+                id="clDel"
+                onClick={() => (sel.size ? del([...sel]) : toast('請先勾選要刪除的課程'))}
+              >
+                <Icon n="trash" /> 刪除課程
+              </button>
+              <span className="bsel">
+                <select
+                  className="in"
+                  id="clBatch"
+                  aria-label="批次操作"
+                  value={batch}
+                  onChange={(e) => setBatch(e.target.value)}
+                >
+                  <option value="">批次操作（已勾選 {sel.size}）</option>
+                  <option value="pub">批次排課（發布草稿）</option>
+                  <option value="room">批次更換教室</option>
+                  <option value="notify">批次發送通知</option>
+                </select>
+                <button className="btn tb ol2" id="clRun" onClick={runBatch}>
+                  執行
+                </button>
+              </span>
+            </>
+          )}
+          {d.program === 'reg' && (!d.locked || d.classesIn(d.term).length > 0) && (
             <Link className="btn tb ol2" to="/nextterm">
               <Icon n="layers" /> 自動分配下一季
             </Link>
@@ -355,19 +371,21 @@ export default function CoursesPage() {
           <table className="tbl g nw cl">
             <thead>
               <tr>
-                <th>
-                  <input
-                    type="checkbox"
-                    id="clAll"
-                    aria-label="全選"
-                    checked={allOn}
-                    onChange={(e) => {
-                      const n = new Set(sel)
-                      pageIds.forEach((id) => (e.target.checked ? n.add(id) : n.delete(id)))
-                      setSel(n)
-                    }}
-                  />
-                </th>
+                {!d.locked && (
+                  <th>
+                    <input
+                      type="checkbox"
+                      id="clAll"
+                      aria-label="全選"
+                      checked={allOn}
+                      onChange={(e) => {
+                        const n = new Set(sel)
+                        pageIds.forEach((id) => (e.target.checked ? n.add(id) : n.delete(id)))
+                        setSel(n)
+                      }}
+                    />
+                  </th>
+                )}
                 <th>季別</th>
                 <th>課程名稱</th>
                 <th>學生人數</th>
@@ -383,14 +401,16 @@ export default function CoursesPage() {
                 const rm = d.rById(c.room)
                 return (
                   <tr key={c.id}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={sel.has(c.id)}
-                        onChange={(e) => toggle(c.id, e.target.checked)}
-                        aria-label={'選取 ' + c.name + ' ' + c.code}
-                      />
-                    </td>
+                    {!d.locked && (
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={sel.has(c.id)}
+                          onChange={(e) => toggle(c.id, e.target.checked)}
+                          aria-label={'選取 ' + c.name + ' ' + c.code}
+                        />
+                      </td>
+                    )}
                     <td>{c.term}</td>
                     <td>
                       {c.name}
@@ -406,7 +426,7 @@ export default function CoursesPage() {
                     </td>
                     <td>{c.type === '選修' ? '—' : c.code}</td>
                     <td>
-                      {c.room}
+                      {c.room || <span className="muted">未排教室</span>}
                       {d.isConf(c) && (
                         <span className="chip red" style={{ marginLeft: 6 }}>
                           衝堂
@@ -422,12 +442,16 @@ export default function CoursesPage() {
                         <button className="btn xs vw" onClick={() => openCourseView(c.id)}>
                           <Icon n="eye" /> 查看
                         </button>
-                        <button className="btn xs ed" onClick={() => nav('/edit/' + c.id)}>
-                          <Icon n="pencil" /> 編輯
-                        </button>
-                        <button className="btn xs dl" onClick={() => del([c.id])}>
-                          <Icon n="trash" /> 刪除
-                        </button>
+                        {!d.locked && (
+                          <>
+                            <button className="btn xs ed" onClick={() => nav('/edit/' + c.id)}>
+                              <Icon n="pencil" /> 編輯
+                            </button>
+                            <button className="btn xs dl" onClick={() => del([c.id])}>
+                              <Icon n="trash" /> 刪除
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -435,7 +459,7 @@ export default function CoursesPage() {
               })}
               {!p.items.length && (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', padding: 30 }} className="muted">
+                  <td colSpan={d.locked ? 8 : 9} style={{ textAlign: 'center', padding: 30 }} className="muted">
                     沒有符合條件的課程
                   </td>
                 </tr>

@@ -2,48 +2,52 @@ import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { loginSchema } from '@sched/shared'
 import { api, ApiError } from '../lib/api'
+import { run } from '../state/data'
 import { canOpen, homeOf } from '../state/roles'
 import { useSession, useSignIn } from '../state/session'
+import { FormBody } from '../ui/FormBody'
 import { Icon } from '../ui/Icon'
-import { closeModal, openModal, toast } from '../ui/store'
+import { openModal, toast } from '../ui/store'
 import { isEnglish } from '../i18n'
+import { FieldError } from './common'
 
 // 首次登入改密碼時要用到剛輸入的密碼；只存在記憶體，重新整理就消失
 let lastPw = ''
 export const lastLoginPassword = () => lastPw
 
+/** 系統不存 Email、不寄信：送出申請，管理者重設後直接給臨時密碼 */
 function ForgotForm({ initial }: { initial: string }) {
   const [u, setU] = useState(initial)
+  const [err, setErr] = useState('')
   return (
-    <>
-      <div className="mb">
-        <p>請輸入帳號，系統將寄送重設連結至學校公務信箱（不另存個人 Email）。</p>
-        <div className="fld">
-          <label htmlFor="fgU">帳號</label>
-          <input className="in" id="fgU" value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" />
-        </div>
-      </div>
-      <div className="mf">
-        <button
-          className="btn big ok"
-          id="fg"
-          onClick={async () => {
-            try {
-              const r = await api.post<{ message: string }>('/auth/forgot', { username: u })
-              closeModal()
-              toast(r.message)
-            } catch (e) {
-              toast(e instanceof Error ? e.message : '送出失敗')
-            }
+    <FormBody
+      saveText="送出申請"
+      onSave={async () => {
+        if (!u.trim()) {
+          setErr('請輸入帳號')
+          return false
+        }
+        const r = await run(api.post<{ message: string }>('/auth/forgot', { username: u }), setErr)
+        if (!r) return false
+        toast(r.message)
+      }}
+    >
+      <p>輸入帳號後送出申請。管理者重設後會直接給你一組臨時密碼，登入後再改成自己的新密碼。</p>
+      <div className="fld">
+        <label htmlFor="fgU">帳號</label>
+        <input
+          className={'in' + (err ? ' bad' : '')}
+          id="fgU"
+          value={u}
+          autoComplete="username"
+          onChange={(e) => {
+            setU(e.target.value)
+            setErr('')
           }}
-        >
-          送出
-        </button>
-        <button className="btn big grey" onClick={closeModal}>
-          <Icon n="undo" /> 返回
-        </button>
+        />
+        <FieldError msg={err} />
       </div>
-    </>
+    </FormBody>
   )
 }
 
@@ -150,6 +154,9 @@ export function LoginPage() {
             id="lgP"
             type="password"
             value={p}
+            placeholder={
+              demo.some((a) => a.username === u && !a.password) ? '這個帳號改過密碼，請輸入新的密碼' : undefined
+            }
             onChange={(e) => setP(e.target.value)}
             autoComplete="current-password"
           />
@@ -169,6 +176,13 @@ export function LoginPage() {
             id="forgot"
             onClick={(e) => {
               e.preventDefault()
+              // 學生的帳號密碼由教務單位發給，不走這個申請
+              if (tab === 'student')
+                return openModal({
+                  title: '忘記密碼',
+                  cls: 'sm',
+                  body: <p>學生的密碼由教務單位發給，請帶學生證到教務單位辦理重設。</p>,
+                })
               openModal({ title: '忘記密碼', cls: 'sm', raw: true, body: <ForgotForm initial={u} /> })
             }}
           >
@@ -195,14 +209,15 @@ export function LoginPage() {
                 if (t) setTab(t[0])
                 setU(a.username)
                 setP(a.password)
-                login(a.username, a.password)
+                if (a.password) login(a.username, a.password)
+                else document.getElementById('lgP')?.focus()
               }}
             >
               <span>
                 {a.name}・{a.label}
               </span>
               <span className="mono small">
-                {a.username} / {a.password}
+                {a.username} / {a.password || '密碼已改過'}
               </span>
             </button>
           ))}

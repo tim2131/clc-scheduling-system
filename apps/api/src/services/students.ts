@@ -1,17 +1,19 @@
 // 新增學生：基本資料一筆，加上這一季的報名資料
 import type { StudentCreate, Term } from '@sched/shared'
 import { exec, type Db } from '../db/pool'
-import { localNow } from '../lib/time'
+import { sandboxNow } from '../lib/time'
 import { nextId } from './repo'
+import type { Sandbox } from './sandbox'
 
-export async function insertStudent(db: Db, sbx: string, term: Term, v: StudentCreate & { id?: string }) {
+export async function insertStudent(db: Db, sandbox: Sandbox, term: Term, v: StudentCreate & { id?: string }) {
+  const sbx = sandbox.id
   const id = v.id ?? (await nextId(db, 'students', sbx, 'S115', 4))
   const level = term.program === 'tour' ? 'T' : v.level
   await exec(
     db,
     `INSERT INTO students (sandbox_id, id, zh, en, nat, special, enroll, notes, history, active, entry)
      VALUES (?, ?, ?, ?, ?, ?, ?, '[]', '[]', 1, ?)`,
-    [sbx, id, v.zh, v.en, v.nat, v.special, localNow().slice(0, 16), term.id],
+    [sbx, id, v.zh, v.en, v.nat, v.special, sandboxNow(sandbox).slice(0, 16), term.id],
   )
   await exec(
     db,

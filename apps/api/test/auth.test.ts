@@ -89,6 +89,39 @@ describe('沙盒與登入', () => {
     expect(a.body).toEqual(b.body)
   })
 
+  it('忘記密碼：送出申請 → 管理者重設給臨時密碼 → 本人登入後先改密碼', async () => {
+    const v = await visitor()
+    await v.post('/api/auth/forgot', { username: 'wang.dm' }).expect(200)
+    // 學生的密碼不走這個申請
+    await v.post('/api/auth/forgot', { username: 'S1150201' }).expect(200)
+    await v.login()
+    expect((await v.get('/api/bootstrap').expect(200)).body.pwRequests).toEqual(['王大明'])
+    type A = { id: number; username: string; status: string; resetRequested: boolean }
+    const list = (await v.get('/api/accounts').expect(200)).body.accounts as A[]
+    const of = (l: A[], u: string) => l.find((x) => x.username === u)!
+    expect(of(list, 'wang.dm').resetRequested).toBe(true)
+    await v.post(`/api/accounts/${of(list, 'lin.pj').id}/reset-password`).expect(400)
+
+    const r = await v.post(`/api/accounts/${of(list, 'wang.dm').id}/reset-password`).expect(200)
+    const temp = r.body.tempPassword as string
+    expect(temp).toMatch(/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[!@#$%&*]).{12}$/)
+    expect(of(r.body.accounts, 'wang.dm')).toMatchObject({ resetRequested: false, status: '首次登入待變更密碼' })
+    expect((await v.get('/api/bootstrap').expect(200)).body.pwRequests).toEqual([])
+    // 登入頁不再帶入原本的示範密碼
+    const demo = (await v.get('/api/session').expect(200)).body.demoAccounts as { username: string; password: string }[]
+    expect(demo.find((x) => x.username === 'wang.dm')!.password).toBe('')
+
+    await v.post('/api/auth/login', { username: 'wang.dm', password: DEMO_ACCOUNTS[1].password }).expect(401)
+    const t = await v.post('/api/auth/login', { username: 'wang.dm', password: temp }).expect(200)
+    expect(t.body.user.mustChangePassword).toBe(true)
+    await v.get('/api/bootstrap').expect(403)
+    await v.post('/api/auth/password', { current: temp, next: temp, confirm: temp }).expect(400)
+    await v
+      .post('/api/auth/password', { current: temp, next: 'Teacher#2026new', confirm: 'Teacher#2026new' })
+      .expect(200)
+    await v.get('/api/bootstrap').expect(200)
+  })
+
   it('登出後無法再讀資料', async () => {
     const v = await visitor()
     await v.login()

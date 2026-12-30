@@ -57,6 +57,14 @@ const split = (s: string) =>
 const isInt = (s: string, min: number, max: number) => /^\d+$/.test(s) && Number(s) >= min && Number(s) <= max
 const LEVEL_HINT = `級數格式不符（須為 ${LEVELS[0]}–${LEVELS[LEVELS.length - 1]}）`
 
+/** 範例檔的學號：年度＋季別，每一季都不一樣，匯入到不同季別不會重複 */
+const sampleId = (d: Data) => {
+  const { cur } = d
+  const l = d.termsOf(cur.program).filter((t) => t.year === cur.year)
+  const no = { reg: 1, short: 5, tour: 7 }[cur.program] + l.findIndex((t) => t.id === cur.id)
+  return (n: number) => `S${cur.year - 1911}9${no}0${n}`
+}
+
 const students: ImportType<'students'> = {
   kind: 'students',
   label: '學生基本資料',
@@ -79,20 +87,23 @@ const students: ImportType<'students'> = {
       ['', '陳大文', 'David Chen', '美國', '', '3', '交換生'],
     ],
   },
-  sample: () => ({
-    name: '新生名單（範例）.xlsx',
-    header: ['Student ID', '中文姓名', 'English Name', 'Nationality', 'Level', 'Time Code', 'Email', 'Passport No.'],
-    rows: [
-      ['S1151301', '佐藤美咲', 'Misaki Sato', '日本', 'B', '3', 'misaki@example.com', 'TK0000001'],
-      ['S1151302', '金敏俊', 'Minjun Kim', '韓國', 'A', '1', 'minjun@example.com', 'M00000002'],
-      ['S1151303', '阮玲', 'Linh Nguyen', '越南', 'C', '3', 'linh@example.com', 'C0000003'],
-      ['S1151302', '李承恩', 'Seungeun Lee', '韓國', 'A', '2', 'lee@example.com', 'M00000004'],
-      ['S1151305', '艾瑪', 'Emma Brown', '美國', 'A', '4', 'emma@example.com', '500000005'],
-      ['S1151306', '布迪', 'Budi Santoso', '印尼', 'Z', '2', 'budi@example.com', 'B0000006'],
-      ['S1151307', '皮耶', 'Pierre Martin', '', 'B', '3', 'pierre@example.com', '0000007'],
-      ['S1151308', '安娜', 'Anna Müller', '德國', 'D', '4', 'anna@example.com', 'C00000008'],
-    ],
-  }),
+  sample: (d) => {
+    const id = sampleId(d)
+    return {
+      name: `${d.term}新生名單（範例）.xlsx`,
+      header: ['Student ID', '中文姓名', 'English Name', 'Nationality', 'Level', 'Time Code', 'Email', 'Passport No.'],
+      rows: [
+        [id(1), '佐藤美咲', 'Misaki Sato', '日本', 'B', '3', 'misaki@example.com', 'TK0000001'],
+        [id(2), '金敏俊', 'Minjun Kim', '韓國', 'A', '1', 'minjun@example.com', 'M00000002'],
+        [id(3), '阮玲', 'Linh Nguyen', '越南', 'C', '3', 'linh@example.com', 'C0000003'],
+        [id(2), '李承恩', 'Seungeun Lee', '韓國', 'A', '2', 'lee@example.com', 'M00000004'],
+        [id(5), '艾瑪', 'Emma Brown', '美國', 'A', '4', 'emma@example.com', '500000005'],
+        [id(6), '布迪', 'Budi Santoso', '印尼', 'Z', '2', 'budi@example.com', 'B0000006'],
+        [id(7), '皮耶', 'Pierre Martin', '', 'B', '3', 'pierre@example.com', '0000007'],
+        [id(8), '安娜', 'Anna Müller', '德國', 'D', '4', 'anna@example.com', 'C00000008'],
+      ],
+    }
+  },
   check: (v, d) =>
     [
       v.id && !/^S\d{7}$/.test(v.id) && '學號格式不符（S 加 7 碼數字）',
@@ -112,7 +123,7 @@ const students: ImportType<'students'> = {
     level: (v.level ? v.level.toUpperCase() : '—') as 'A',
     special:
       d.program === 'tour'
-        ? v.special || (d.students[0]?.special ?? '')
+        ? v.special || (d.cur.groups[0]?.name ?? '')
         : (SPECIAL_STATUSES as readonly string[]).includes(v.special!)
           ? v.special!
           : '自費生',
@@ -499,10 +510,10 @@ const courses: ImportType<'courses'> = {
 }
 
 const IMPORT_TYPES = { renew, students, scores, courses, teachers, rooms }
-/** 遊學團不分級，不匯入分級測驗成績；續讀調查只在本季（下一季由本季分配） */
+/** 遊學團不分級，不匯入分級測驗成績；續讀調查只有四季班有，每一季各自匯入 */
 export const importTypesOf = (d: Data) =>
   Object.values(IMPORT_TYPES).filter(
-    (t) => !(t.kind === 'scores' && d.program === 'tour') && !(t.kind === 'renew' && d.term !== d.base.id),
+    (t) => !(t.kind === 'scores' && d.program === 'tour') && !(t.kind === 'renew' && d.program !== 'reg'),
   ) as ImportType[]
 
 export interface CheckedRow {

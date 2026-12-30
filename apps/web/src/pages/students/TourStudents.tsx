@@ -1,9 +1,11 @@
 // 遊學團：學生以團為單位，不分級
 import { useState } from 'react'
 import { daysName, hs } from '@sched/shared'
+import { found } from '../../lib/search'
 import { useData } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { Options, Panel, SearchBox, usePager } from '../common'
+import { openTour } from '../settings/TermsTab'
 import { openStudentAdd } from './StudentAdd'
 
 export function TourStudents() {
@@ -11,9 +13,9 @@ export function TourStudents() {
   const [g, setG] = useState('')
   const [q, setQ] = useState('')
   const act = d.students.filter((s) => s.active)
-  const groups = [...new Set(act.map((s) => s.special))]
-  const k = q.trim().toLowerCase()
-  const list = act.filter((s) => (!g || s.special === g) && (!k || (s.zh + s.en + s.id).toLowerCase().includes(k)))
+  // 團別由「管理團別」維護；還沒有學生的團也列出來
+  const groups = [...new Set([...d.cur.groups.map((x) => x.name), ...act.map((s) => s.special)])]
+  const list = act.filter((s) => (!g || s.special === g) && found(q, s.zh, s.en, s.id))
   const p = usePager(list, 12, g + q)
   return (
     <Panel
@@ -37,9 +39,16 @@ export function TourStudents() {
           <label htmlFor="gfQ">搜尋 :</label>
           <SearchBox id="gfQ" value={q} onChange={setQ} placeholder="請輸入姓名/學號搜尋" />
         </div>
-        <button type="button" className="btn sm pri" onClick={openStudentAdd}>
-          <Icon n="userPlus" /> 新增學生
-        </button>
+        {!d.locked && d.can('admin') && (
+          <>
+            <button type="button" className="btn sm pri" onClick={openStudentAdd}>
+              <Icon n="userPlus" /> 新增學生
+            </button>
+            <button type="button" className="btn sm ol2" onClick={() => openTour(d.cur, d.groupsOf(d.term))}>
+              <Icon n="pencil" /> 管理團別
+            </button>
+          </>
+        )}
       </div>
       <div className="scroll">
         <table className="tbl z">
@@ -72,7 +81,9 @@ export function TourStudents() {
           </tbody>
         </table>
       </div>
-      {!list.length && <p className="muted plnone">沒有符合條件的學生。</p>}
+      {!list.length && (
+        <p className="muted plnone">{act.length ? '沒有符合條件的學生。' : '這一梯還沒有學生，按「新增學生」加入。'}</p>
+      )}
       {p.bar}
     </Panel>
   )

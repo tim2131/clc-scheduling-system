@@ -11,17 +11,29 @@ import type {
   SubjectKind,
 } from './constants'
 
-/** 季別／期別：四季班的一季、暑期短期班的一期、遊學團的一梯 */
+/** 遊學團的一團；en 沒填時英文版顯示原名 */
+export interface TermGroup {
+  name: string
+  en: string
+}
+
+/** 季別／期別：四季班的一季、暑期短期班的一期、遊學團的一梯。本季、下一季、已結束都由日期推算 */
 export interface Term {
   /** 名稱同時是編號，例如「2027冬季班」 */
   id: string
   program: Program
+  /** 年度：12 月開課的冬季班算在下一個年度 */
+  year: number
   /** 開課日、結束日（含），YYYY-MM-DD；管理者可在「季別行事曆」修改 */
   start: string
   end: string
   weeks: number
-  /** current＝本季；open＝可排課；closed＝還沒開放（要先發佈前一季） */
-  state: 'current' | 'open' | 'closed'
+  /** 由哪一季自動分配發佈過來的；null = 還沒有 */
+  from: string | null
+  /** 英文名稱，只有遊學團梯次可以自訂 */
+  en: string
+  /** 遊學團的團別；其他類別是空陣列 */
+  groups: TermGroup[]
 }
 
 /** 課程名稱清單的一筆：排課、開課志願、匯入開課總表都從這裡選 */
@@ -56,8 +68,9 @@ export interface Course {
   start: number
   /** 每次上課時數 1–4 */
   dur: number
-  /** 空字串 = 待指派 */
+  /** 空字串 = 還沒排；只有草稿可以是空的 */
   teacher: string
+  /** 空字串 = 還沒排；只有草稿可以是空的 */
   room: string
   cap: number
   students: string[]
@@ -94,6 +107,8 @@ export interface Teacher {
   others: string[]
   /** 志願送出時間；管理者代填時為 null */
   wishAt: string | null
+  /** 換季後重新收集：上一次填的志願，先帶進表單讓老師確認 */
+  last: { wishes: string[]; others: string[] } | null
   hist: TeachHistory[]
   active: boolean
   /** 不在本系統排的其他課時數（原型的 EXTRA） */
@@ -176,6 +191,8 @@ export interface Account {
   roles: StaffRole[]
   teacherId: string | null
   status: '啟用' | '停用' | '首次登入待變更密碼' | '鎖定中'
+  /** 本人送出重設密碼申請，等管理者處理 */
+  resetRequested: boolean
   lastLoginAt: string | null
 }
 
@@ -197,7 +214,9 @@ export interface Settings {
   /** 下一季規則：確定續讀自動分配、空 2 季以上重新分級 */
   autoAssign: boolean
   regradeGap: boolean
-  /** 志願序收集：截止日、是否開放 */
+  /** 志願序收集：正在收集哪一季、開始日、截止日、是否開放 */
+  wishTerm: string
+  wishStart: string
   wishEnd: string
   wishOpen: boolean
   /** 時段意願與開班的決定：鍵為「季別|級數|時段」，值為班數、x（不開班）或 m＋時段（併入） */
@@ -215,17 +234,32 @@ export interface IgnoredIssue {
 }
 
 /** 進入系統時一次取回的沙盒資料 */
+/** 停課日：國定假日、颱風…，全中心共用；不補課，季別的結束日不變。日期是 YYYY-MM-DD */
+export interface DayOff {
+  id: number
+  start: string
+  end: string
+  name: string
+  en: string
+}
+
 export interface Bootstrap {
   me: Me
+  /** 中心當地的今天（YYYY-MM-DD）；示範環境可以模擬日期，dayShift 是和實際日期差幾天 */
+  today: string
+  dayShift: number
   /** 全部季別，以及這次回傳的學生名單屬於哪一季 */
   terms: Term[]
   term: string
+  holidays: DayOff[]
   /** 管理者拿到全部課程；老師只有自己的；分班老師只有班別對照需要的欄位 */
   courses: Course[]
   teachers: Teacher[]
   /** 目前季別的學生；老師只拿到自己班上的學生 */
   students: Student[]
   rooms: Room[]
+  /** 各季的學生人數；遊學團再依團別分開（group），其他類別 group 是空字串 */
+  headcount: { term: string; group: string; n: number }[]
   /** 課程名稱清單（含停用的），依設定的順序 */
   subjects: Subject[]
   settings: Settings
@@ -234,6 +268,8 @@ export interface Bootstrap {
   placers: string[]
   /** 學生調整時段申請（只有管理者會拿到，老師是空陣列） */
   requests: StudentRequest[]
+  /** 申請重設密碼、等管理者處理的人（只有管理者會拿到） */
+  pwRequests: string[]
   /** 給目前登入老師的通知（管理者是空陣列） */
   notices: Notice[]
   sandbox: { id: string; expiresAt: string }
@@ -282,7 +318,12 @@ export interface StudentHome {
     code: string
     forced: ForcedSlot | null
   }
+  dayShift: number
   term: Term
+  /** 這一季已經結束，不能再申請調整 */
+  ended: boolean
+  /** 這一季的停課日 */
+  holidays: DayOff[]
   courses: {
     id: string
     /** 班別代碼，例如 A1-2 */

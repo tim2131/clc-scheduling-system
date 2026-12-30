@@ -19,3 +19,8 @@ export function localNow(date = new Date()) {
   )
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`
 }
+
+/** 示範環境可以模擬日期：dayShift 是和實際日期差幾天 */
+type Clock = { dayShift: number }
+export const sandboxNow = (s: Clock) => localNow(new Date(Date.now() + s.dayShift * 864e5))
+export const sandboxToday = (s: Clock) => sandboxNow(s).slice(0, 10)

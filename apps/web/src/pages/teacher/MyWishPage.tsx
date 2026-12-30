@@ -15,7 +15,7 @@ export default function MyWishPage() {
   const patch = usePatch()
   const nav = useNavigate()
   const me = d.tById(d.me.teacherId ?? '')
-  const [w, setW] = useState(() => toWishState(me))
+  const [w, setW] = useState(() => toWishState(me?.wishes ? me : (me?.last ?? me)))
   const [lv, setLv] = useState<string[]>(me?.lv ?? [])
   const [busy, setBusy] = useState(false)
   if (!me)
@@ -25,9 +25,12 @@ export default function MyWishPage() {
       </Panel>
     )
   const on = d.collecting
+  /** 換季後重新收集，表單裡是上一次填的 */
+  const carried = !me.wishes && !!me.last
   const end = slash(d.settings.wishEnd)
   const v = fromWishState(w)
-  const dirty = JSON.stringify([v.wishes, v.others, lv]) !== JSON.stringify([me.wishes, me.others, me.lv])
+  const base = carried ? me.last! : me
+  const dirty = JSON.stringify([v.wishes, v.others, lv]) !== JSON.stringify([base.wishes, base.others, me.lv])
   const send = async () => {
     const wishes = v.wishes ?? []
     const e = wishError(wishes, v.others, lv, true)
@@ -48,7 +51,7 @@ export default function MyWishPage() {
         <>
           [開課志願與可授課級數]{' '}
           <span className="sub">
-            {me.name} 老師・{d.next ? `${d.next.id}（${slash(d.next.start)} 開課）` : '下一季'}
+            {me.name} 老師・{`${d.wishFor.id}（${slash(d.wishFor.start)} 開課）`}
           </span>
         </>
       }
@@ -57,7 +60,25 @@ export default function MyWishPage() {
         <div className="note red" style={{ marginBottom: 22 }}>
           <Icon n="lock" c="#b83a2e" />
           <div>
-            <b>志願收集已截止</b>，目前只能查看。如需修改請聯絡排課老師。
+            {d.wishState === '已截止' ? (
+              <>
+                <b>志願收集已截止</b>，目前只能查看。如需修改請聯絡排課老師。
+              </>
+            ) : (
+              <>
+                <b>{d.wishFor.id}的志願收集還沒開始</b>
+                {d.wishState === '尚未開始'
+                  ? `，${slash(d.settings.wishStart)} 起可以填寫。`
+                  : '，開始後會通知你填寫。'}
+              </>
+            )}
+          </div>
+        </div>
+      ) : carried ? (
+        <div className="note" style={{ marginBottom: 22 }} role="status">
+          <Icon n="excl" c="#28737d" />
+          <div>
+            <b>已帶入上次填的志願</b>，確認或修改後請按最下方「送出志願」，{end} 截止。
           </div>
         </div>
       ) : dirty ? (
@@ -98,7 +119,7 @@ export default function MyWishPage() {
             className="btn big grey"
             onClick={() => {
               if (!dirty) return nav('/mine')
-              setW(toWishState(me))
+              setW(toWishState(me.wishes ? me : (me.last ?? me)))
               setLv(me.lv)
               window.scrollTo(0, 0)
               toast('已還原為上次送出的內容')

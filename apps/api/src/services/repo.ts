@@ -2,7 +2,9 @@
 import {
   currentTerm,
   recode,
+  termEnded,
   type Course,
+  type DayOff,
   type IgnoredIssue,
   type Room,
   type Settings,
@@ -11,8 +13,10 @@ import {
   type Teacher,
   type Term,
 } from '@sched/shared'
-import { json, q, type Db, type Row } from '../db/pool'
-import { badRequest } from '../lib/errors'
+import { exec, json, q, type Db, type Row } from '../db/pool'
+import { badRequest, conflict } from '../lib/errors'
+import { sandboxToday } from '../lib/time'
+import type { Sandbox } from './sandbox'
 
 export const DEFAULT_SETTINGS: Settings = {
   sort: 'enroll',
@@ -20,7 +24,9 @@ export const DEFAULT_SETTINGS: Settings = {
   idleMinutes: 15,
   autoAssign: true,
   regradeGap: true,
-  wishEnd: '2027-01-15',
+  wishTerm: '',
+  wishStart: '',
+  wishEnd: '',
   wishOpen: true,
   openDecisions: {},
   planSize: 13,
@@ -52,6 +58,7 @@ export const toTeacher = (r: Row): Teacher => ({
   wishes: json(r.wishes, null),
   others: json(r.others, []),
   wishAt: minute(r.wish_at),
+  last: json(r.last_wishes, null),
   hist: json(r.history, []),
   active: !!r.active,
 })
@@ -88,22 +95,54 @@ export const toStudent = (r: Row): Student => ({
 export const toTerm = (r: Row): Term => ({
   id: r.id as string,
   program: r.program as Term['program'],
+  year: r.year as number,
   start: String(r.start_date).slice(0, 10),
   end: String(r.end_date).slice(0, 10),
   weeks: r.weeks as number,
-  state: r.state as Term['state'],
+  from: (r.from_term as string) ?? null,
+  en: r.name_en as string,
+  groups: json(r.class_groups, []),
 })
 
 export async function loadTerms(db: Db, sbx: string) {
-  return (await q(db, 'SELECT * FROM terms WHERE sandbox_id = ? ORDER BY position, start_date', [sbx])).map(toTerm)
+  return (await q(db, 'SELECT * FROM terms WHERE sandbox_id = ? ORDER BY start_date, end_date, id', [sbx])).map(toTerm)
 }
+export async function loadHolidays(db: Db, sbx: string): Promise<DayOff[]> {
+  const rows = await q(db, 'SELECT * FROM holidays WHERE sandbox_id = ? ORDER BY start_date, id', [sbx])
+  return rows.map((r) => ({
+    id: Number(r.id),
+    start: String(r.start_date).slice(0, 10),
+    end: String(r.end_date).slice(0, 10),
+    name: r.name as string,
+    en: r.name_en as string,
+  }))
+}
+export const insertHolidays = (db: Db, sbx: string, list: Omit<DayOff, 'id'>[]) =>
+  list.length
+    ? exec(db, 'INSERT INTO holidays (sandbox_id, start_date, end_date, name, name_en) VALUES ?', [
+        list.map((h) => [sbx, h.start, h.end, h.name, h.en]),
+      ])
+    : Promise.resolve(null)
 /** 前端帶 ?term=… 指定季別；沒帶就是本季，不存在就回 400 */
-export async function pickTerm(db: Db, sbx: string, raw: unknown) {
-  const terms = await loadTerms(db, sbx)
-  if (raw === undefined || raw === '') return currentTerm(terms)
+export async function pickTerm(db: Db, sbx: Sandbox, raw: unknown) {
+  const terms = await loadTerms(db, sbx.id)
+  if (raw === undefined || raw === '') return currentTerm(terms, sandboxToday(sbx))
   const t = terms.find((x) => x.id === raw)
   if (!t) throw badRequest('找不到這個季別')
   return t
+}
+
+/** 已結束的季別只能查看，寫入前都要先過這一關 */
+export function assertOpen(terms: Term[], id: string, sbx: Sandbox) {
+  const t = terms.find((x) => x.id === id)
+  if (!t) throw badRequest('找不到這個季別')
+  if (termEnded(terms, t, sandboxToday(sbx))) throw conflict(`${t.id}已結束，只能查看`)
+  return t
+}
+/** 要寫入的季別：沒帶就是本季，已結束就擋下 */
+export async function pickOpenTerm(db: Db, sbx: Sandbox, raw: unknown) {
+  const t = await pickTerm(db, sbx, raw)
+  return assertOpen(await loadTerms(db, sbx.id), t.id, sbx)
 }
 
 export async function loadRooms(db: Db, sbx: string) {
@@ -132,6 +171,19 @@ export async function loadStudents(db: Db, sbx: string, term: string) {
   return (await q(db, `${STUDENT_SELECT} WHERE e.sandbox_id = ? AND e.term_id = ? ORDER BY s.id`, [sbx, term])).map(
     toStudent,
   )
+}
+/** 各季有幾位學生；遊學團依團別分開算 */
+export async function loadHeadcount(db: Db, sbx: string) {
+  const rows = await q<{ term: string; g: string; n: number }>(
+    db,
+    `SELECT e.term_id AS term, IF(t.program = 'tour', s.special, '') AS g, COUNT(*) AS n
+     FROM enrollments e
+     JOIN terms t ON t.sandbox_id = e.sandbox_id AND t.id = e.term_id
+     JOIN students s ON s.sandbox_id = e.sandbox_id AND s.id = e.student_id
+     WHERE e.sandbox_id = ? GROUP BY e.term_id, g`,
+    [sbx],
+  )
+  return rows.map((r) => ({ term: r.term, group: r.g, n: Number(r.n) }))
 }
 export async function loadStudent(db: Db, sbx: string, term: string, id: string) {
   const [r] = await q(db, `${STUDENT_SELECT} WHERE e.sandbox_id = ? AND e.term_id = ? AND e.student_id = ?`, [
@@ -177,7 +229,7 @@ export async function loadCourses(db: Db, sbx: string): Promise<Course[]> {
       start: r.start_hour as number,
       dur: r.duration as number,
       teacher: (r.teacher_id as string) ?? '',
-      room: r.room_id as string,
+      room: (r.room_id as string) ?? '',
       cap: r.cap as number,
       students: students.get(r.id as string) ?? [],
       repeat: {

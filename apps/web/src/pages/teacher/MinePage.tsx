@@ -29,7 +29,8 @@ export default function MinePage() {
     setMon(monOf(scheduleToday(d.cur)))
   }, [d.term, d.cur])
   const me = d.tById(d.me.teacherId ?? '')
-  const list = d.list.filter((c) => c.teacher === me?.id)
+  // 草稿還沒發布，不算在老師的課表裡
+  const list = d.list.filter((c) => c.teacher === me?.id && c.status === '正常')
   const week = useWeek(list, mon, d)
   if (!me)
     return (

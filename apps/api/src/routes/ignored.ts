@@ -3,7 +3,7 @@ import { Router } from 'express'
 import { ignoreSchema, restoreSchema } from '@sched/shared'
 import { exec, pool } from '../db/pool'
 import { audit } from '../lib/audit'
-import { localNow } from '../lib/time'
+import { sandboxNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body } from '../middleware/validate'
 import { loadIgnored } from '../services/repo'
@@ -14,7 +14,7 @@ ignoredRouter.use(requireRole('admin'))
 ignoredRouter.post('/', async (req, res) => {
   const { items } = body(req, ignoreSchema)
   const sbx = req.sandbox!.id
-  const at = localNow()
+  const at = sandboxNow(req.sandbox!)
   const uniq = [...new Map(items.map((x) => [x.key, x])).values()]
   await exec(
     pool,

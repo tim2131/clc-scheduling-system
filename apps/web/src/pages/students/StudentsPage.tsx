@@ -27,6 +27,7 @@ import { RequestsView } from './RequestsView'
 import { openStudentAdd } from './StudentAdd'
 import { openStudentEdit } from './StudentEdit'
 import { TourStudents } from './TourStudents'
+import { found } from '../../lib/search'
 
 const TYPES = Object.keys(STUDENT_TYPES) as StudentType[]
 
@@ -36,14 +37,15 @@ export default function StudentsPage() {
   const { tab = 'list' } = useParams()
   if (d.program === 'tour') return <TourStudents />
   const pending = d.requests.filter((r) => r.status === '待審核').length
-  const at = tab === 'compare' || tab === 'requests' ? tab : 'list'
+  /** 已結束的季別只留名單，不再規劃開班 */
+  const at = (tab === 'compare' && !d.locked) || tab === 'requests' ? tab : 'list'
   const tabs = (
     <Tabs
       value={at}
       onPick={(k) => nav(k === 'list' ? '/students' : '/students/' + k)}
       items={[
         ['list', '學生名單'],
-        ['compare', '時段意願與開班'],
+        ...(d.locked ? [] : [['compare', '時段意願與開班'] as const]),
         [
           'requests',
           <>
@@ -90,7 +92,7 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
             (f.judge === '全部狀態' || s.judge === f.judge) &&
             (f.nat === '全部' || s.nat === f.nat) &&
             (!f.cls || clsOf(s).includes(f.cls)) &&
-            (!q || (s.zh + s.en + s.id).toLowerCase().includes(q.toLowerCase())),
+            found(q, s.zh, s.en, s.id),
         ),
         d.settings,
       ),
@@ -238,92 +240,100 @@ function StudentList({ tabs }: { tabs: ReactNode }) {
       <div className="panel">
         {tabs}
         <div className="row" style={{ marginBottom: 12 }}>
-          <button
-            className="btn sm blue"
-            id="sSync"
-            onClick={async () => {
-              const wait = d.students.filter((s) => s.active && !hasLevel(s.level)).length
-              const r = await post('/students/sync')
-              if (!r) return
-              patch.students(r.students)
-              toast(
-                r.count
-                  ? `已同步 ${r.count} 位判定完成的學生${wait ? `，另有 ${wait} 位待判定` : ''}`
-                  : wait
-                    ? `沒有需要同步的學生，還有 ${wait} 位待判定`
-                    : '全部學生都已同步',
-              )
-            }}
-          >
-            <Icon n="syncFile" /> 一鍵同步
-          </button>
-          <button
-            className="btn sm ol"
-            style={{ minWidth: 0 }}
-            id="sImp"
-            onClick={() => nav('/reports/import?type=scores')}
-          >
-            <Icon n="importFile" /> 匯入學生成績
-          </button>
-          {d.can('admin') && (
-            <button className="btn sm ol" style={{ minWidth: 0 }} id="sPlace" onClick={place}>
-              <Icon n="seed" /> 自動編班
-            </button>
+          {!d.locked && (
+            <>
+              <button
+                className="btn sm blue"
+                id="sSync"
+                onClick={async () => {
+                  const wait = d.students.filter((s) => s.active && !hasLevel(s.level)).length
+                  const r = await post('/students/sync')
+                  if (!r) return
+                  patch.students(r.students)
+                  toast(
+                    r.count
+                      ? `已同步 ${r.count} 位判定完成的學生${wait ? `，另有 ${wait} 位待判定` : ''}`
+                      : wait
+                        ? `沒有需要同步的學生，還有 ${wait} 位待判定`
+                        : '全部學生都已同步',
+                  )
+                }}
+              >
+                <Icon n="syncFile" /> 一鍵同步
+              </button>
+              <button
+                className="btn sm ol"
+                style={{ minWidth: 0 }}
+                id="sImp"
+                onClick={() => nav('/reports/import?type=scores')}
+              >
+                <Icon n="importFile" /> 匯入學生成績
+              </button>
+              {d.can('admin') && (
+                <button className="btn sm ol" style={{ minWidth: 0 }} id="sPlace" onClick={place}>
+                  <Icon n="seed" /> 自動編班
+                </button>
+              )}
+              <button
+                className="btn sm pri"
+                id="sAi"
+                onClick={async () => {
+                  const r = await post('/students/judge')
+                  if (r) {
+                    patch.students(r.students)
+                    toast(
+                      r.count
+                        ? `已為 ${r.count} 位學生產生系統建議級數，請由分班小組完成判定`
+                        : '所有學生都已經有系統建議級數',
+                    )
+                  }
+                }}
+              >
+                <Icon n="robot" /> 執行智慧判定
+              </button>
+              <button
+                className="btn sm olo"
+                id="sBatch"
+                onClick={() => openBatchLevel([...sel].filter(d.sById), () => setSel(new Set()))}
+              >
+                <Icon n="pencil" /> 批次修改判定級數
+              </button>
+              <button className="btn sm pri" id="sAdd" onClick={openStudentAdd}>
+                <Icon n="userPlus" /> 新增學生
+              </button>
+            </>
           )}
-          <button
-            className="btn sm pri"
-            id="sAi"
-            onClick={async () => {
-              const r = await post('/students/judge')
-              if (r) {
-                patch.students(r.students)
-                toast(
-                  r.count
-                    ? `已為 ${r.count} 位學生產生系統建議級數，請由分班小組完成判定`
-                    : '所有學生都已經有系統建議級數',
-                )
-              }
-            }}
-          >
-            <Icon n="robot" /> 執行智慧判定
-          </button>
-          <button
-            className="btn sm olo"
-            id="sBatch"
-            onClick={() => openBatchLevel([...sel].filter(d.sById), () => setSel(new Set()))}
-          >
-            <Icon n="pencil" /> 批次修改判定級數
-          </button>
-          <button className="btn sm pri" id="sAdd" onClick={openStudentAdd}>
-            <Icon n="userPlus" /> 新增學生
-          </button>
           <div className="right qbox">
             <SearchBox id="sQ" value={q} onChange={setQ} placeholder="請輸入姓名/學號搜尋" />
           </div>
         </div>
         <div className="row" style={{ marginBottom: 16 }}>
-          <label className="cb" style={{ fontSize: 17, fontWeight: 700 }}>
-            <input
-              type="checkbox"
-              id="sAll"
-              style={{ width: 22, height: 22 }}
-              checked={allOn}
-              onChange={(e) => {
-                const n = new Set(sel)
-                ids.forEach((id) => (e.target.checked ? n.add(id) : n.delete(id)))
-                setSel(n)
-              }}
-            />{' '}
-            本頁全選
-          </label>
-          <span className="selbar">
-            <span className={sel.size ? undefined : 'muted'}>已勾選 {sel.size} 位</span>
-            {sel.size > 0 && (
-              <button type="button" className="btn xs vw" id="sNone" onClick={() => setSel(new Set())}>
-                取消勾選
-              </button>
-            )}
-          </span>
+          {!d.locked && (
+            <>
+              <label className="cb" style={{ fontSize: 17, fontWeight: 700 }}>
+                <input
+                  type="checkbox"
+                  id="sAll"
+                  style={{ width: 22, height: 22 }}
+                  checked={allOn}
+                  onChange={(e) => {
+                    const n = new Set(sel)
+                    ids.forEach((id) => (e.target.checked ? n.add(id) : n.delete(id)))
+                    setSel(n)
+                  }}
+                />{' '}
+                本頁全選
+              </label>
+              <span className="selbar">
+                <span className={sel.size ? undefined : 'muted'}>已勾選 {sel.size} 位</span>
+                {sel.size > 0 && (
+                  <button type="button" className="btn xs vw" id="sNone" onClick={() => setSel(new Set())}>
+                    取消勾選
+                  </button>
+                )}
+              </span>
+            </>
+          )}
           <div className="legend right">
             {TYPES.map((k) => (
               <span key={k}>
@@ -394,14 +404,17 @@ function StudentTable({
   onSel,
   onSync,
 }: RowProps & { list: Student[]; clsOf: (s: Student) => string[]; sel: Set<string> }) {
+  const { locked } = useData()
   return (
     <div className="scroll">
       <table className="tbl z ltbl" id="sTable">
         <thead>
           <tr>
-            <th>
-              <span className="vh">勾選</span>
-            </th>
+            {!locked && (
+              <th>
+                <span className="vh">勾選</span>
+              </th>
+            )}
             <th>姓名</th>
             <th>學號</th>
             <th>國籍</th>
@@ -417,14 +430,16 @@ function StudentTable({
         <tbody>
           {list.map((s) => (
             <tr key={s.id} className={sel.has(s.id) ? 'on' : undefined}>
-              <td>
-                <input
-                  type="checkbox"
-                  checked={sel.has(s.id)}
-                  aria-label={'選取 ' + s.zh}
-                  onChange={(e) => onSel(s.id, e.target.checked)}
-                />
-              </td>
+              {!locked && (
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={sel.has(s.id)}
+                    aria-label={'選取 ' + s.zh}
+                    onChange={(e) => onSel(s.id, e.target.checked)}
+                  />
+                </td>
+              )}
               <td>
                 <b>{s.zh}</b>
                 <span className="nm2">{s.en}</span>
@@ -456,11 +471,13 @@ function StudentTable({
               <td>
                 <div className="ops">
                   <button className="btn xs olo" onClick={() => openStudentEdit(s.id)}>
-                    <Icon n="pencil" /> 編輯級數
+                    <Icon n={locked ? 'eye' : 'pencil'} /> {locked ? '查看' : '編輯級數'}
                   </button>
-                  <button className="btn xs olb" disabled={s.judge === '已同步'} onClick={() => onSync(s)}>
-                    <Icon n="syncFile" /> {s.judge === '已同步' ? '已同步' : '同步'}
-                  </button>
+                  {!locked && (
+                    <button className="btn xs olb" disabled={s.judge === '已同步'} onClick={() => onSync(s)}>
+                      <Icon n="syncFile" /> {s.judge === '已同步' ? '已同步' : '同步'}
+                    </button>
+                  )}
                 </div>
               </td>
             </tr>
@@ -472,15 +489,18 @@ function StudentTable({
 }
 
 function StudentCard({ s, on, onSel, onSync }: RowProps & { s: Student; on: boolean }) {
+  const { locked } = useData()
   return (
     <div className={'card stu ' + STUDENT_TYPES[s.type].cls + (s.forced ? ' forced' : '')}>
       <div className="row stuh">
-        <input
-          type="checkbox"
-          checked={on}
-          aria-label={'選取 ' + s.zh}
-          onChange={(e) => onSel(s.id, e.target.checked)}
-        />
+        {!locked && (
+          <input
+            type="checkbox"
+            checked={on}
+            aria-label={'選取 ' + s.zh}
+            onChange={(e) => onSel(s.id, e.target.checked)}
+          />
+        )}
         <TypeChip s={s} />
       </div>
       <div className="kv">
@@ -512,11 +532,13 @@ function StudentCard({ s, on, onSel, onSync }: RowProps & { s: Student; on: bool
       )}
       <div className="row stub">
         <button className="btn sm olo" onClick={() => openStudentEdit(s.id)}>
-          <Icon n="pencil" /> 編輯級數
+          <Icon n={locked ? 'eye' : 'pencil'} /> {locked ? '查看' : '編輯級數'}
         </button>
-        <button className="btn sm olb" disabled={s.judge === '已同步'} onClick={() => onSync(s)}>
-          <Icon n="syncFile" /> {s.judge === '已同步' ? '已同步' : '同步至系統'}
-        </button>
+        {!locked && (
+          <button className="btn sm olb" disabled={s.judge === '已同步'} onClick={() => onSync(s)}>
+            <Icon n="syncFile" /> {s.judge === '已同步' ? '已同步' : '同步至系統'}
+          </button>
+        )}
       </div>
     </div>
   )

@@ -182,19 +182,53 @@ input[type='radio']:focus-visible {
 }
 .gsearch {
   position: relative;
+}
+/* 頁首的搜尋框：從放大鏡展開 */
+.gsf {
+  position: relative;
   width: min(340px, 30vw);
+  animation: gsin 0.16s ease-out;
+}
+@keyframes gsin {
+  from {
+    opacity: 0.3;
+    transform: translateX(24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gsf {
+    animation: none;
+  }
+}
+.gsx {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--mut);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+.gsx:hover {
+  background: var(--bg);
 }
 .gsearch input {
   width: 100%;
   height: 38px;
   border-radius: 19px;
   border: 0;
-  padding: 0 14px 0 38px;
+  padding: 0 42px 0 38px;
   background: var(--c-white-a95);
   color: var(--ink);
   font-size: 14px;
 }
-.gsearch .i {
+.gsf > .i {
   position: absolute;
   left: 13px;
   top: 11px;
@@ -3082,8 +3116,9 @@ body.noscroll {
 }
 .lvrow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   margin: 16px 0 10px;
 }
 .lvrow .lab {
@@ -3091,6 +3126,7 @@ body.noscroll {
   flex: none;
 }
 .lvrow select {
+  flex: 1 1 130px;
   max-width: 300px;
 }
 .ovwarn {
@@ -4347,17 +4383,17 @@ html.dz .hdtools {
 html.dz .hamb {
   display: none !important;
 }
-html.dz .top .gsearch {
+html.dz .top .gsf {
   width: 440px;
 }
 html.dz .top .gsearch input {
   height: 48px;
   border-radius: 24px;
   font-size: 17px;
-  padding: 0 18px 0 48px;
+  padding: 0 46px 0 48px;
   box-shadow: inset 0 0 0 1px var(--c-black-a04);
 }
-html.dz .top .gsearch > .i {
+html.dz .top .gsf > .i {
   position: absolute;
   left: 17px;
   top: 14px;
@@ -6889,6 +6925,8 @@ html.dz .pgs.in {
   .ch-term select.in {
     width: 186px;
     max-width: none;
+    padding-left: 9px;
+    padding-right: 28px;
   }
   .calhead .ch-tools {
     gap: 6px;

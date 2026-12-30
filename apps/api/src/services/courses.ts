@@ -17,9 +17,7 @@ export async function setDays(db: Db, sbx: string, courseId: string, days: numbe
   await exec(db, 'INSERT INTO course_days (sandbox_id, course_id, day) VALUES ?', [days.map((d) => [sbx, courseId, d])])
 }
 
-type NewCourse = Omit<CourseCreate, 'teacher'> & { teacher: string | null }
-
-export async function insertCourse(db: Db, sbx: string, c: NewCourse) {
+export async function insertCourse(db: Db, sbx: string, c: CourseCreate) {
   const id = await nextId(db, 'courses', sbx, 'C', 3)
   await exec(
     db,
@@ -35,8 +33,8 @@ export async function insertCourse(db: Db, sbx: string, c: NewCourse) {
       c.type === '選修' ? '—' : c.level,
       c.start,
       c.dur,
-      c.teacher,
-      c.room,
+      c.teacher || null,
+      c.room || null,
       c.cap,
       c.repeat.rule,
       c.repeat.until,
@@ -50,7 +48,7 @@ export async function insertCourse(db: Db, sbx: string, c: NewCourse) {
 }
 
 /** 一次建立很多門（匯入開課總表）：編號先算好，三張表各寫入一次 */
-export async function insertCourses(db: Db, sbx: string, list: NewCourse[]) {
+export async function insertCourses(db: Db, sbx: string, list: CourseCreate[]) {
   if (!list.length) return
   const first = parseInt((await nextId(db, 'courses', sbx, 'C', 3)).slice(1), 10)
   const rows = list.map((c, i) => ({ ...c, id: 'C' + String(first + i).padStart(3, '0') }))
@@ -68,8 +66,8 @@ export async function insertCourses(db: Db, sbx: string, list: NewCourse[]) {
         c.type === '選修' ? '—' : c.level,
         c.start,
         c.dur,
-        c.teacher,
-        c.room,
+        c.teacher || null,
+        c.room || null,
         c.cap,
         c.repeat.rule,
         c.repeat.until,
@@ -97,7 +95,7 @@ const COLS: Record<string, string> = {
 export async function updateCourse(db: Db, sbx: string, id: string, patch: Partial<Course>) {
   const sets: [string, unknown][] = Object.entries(patch)
     .filter(([k]) => k in COLS)
-    .map(([k, v]) => [COLS[k]!, k === 'teacher' ? v || null : v])
+    .map(([k, v]) => [COLS[k]!, k === 'teacher' || k === 'room' ? v || null : v])
   if (patch.repeat)
     sets.push(
       ['repeat_rule', patch.repeat.rule],

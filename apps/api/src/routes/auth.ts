@@ -4,7 +4,7 @@ import { changePasswordSchema, DEMO_ACCOUNTS, loginSchema, profileSchema, unlock
 import { exec, pool, q, type Row } from '../db/pool'
 import { audit } from '../lib/audit'
 import { HttpError, unauthorized } from '../lib/errors'
-import { localNow } from '../lib/time'
+import { sandboxNow } from '../lib/time'
 import { clearSession, issueSession, toRoles } from '../middleware/auth'
 import { issueCsrf } from '../middleware/csrf'
 import { loginLimiter, sandboxLimiter } from '../middleware/rateLimit'
@@ -68,14 +68,21 @@ const publicUser = ({ username, name, roles, teacherId, studentId, mustChangePas
 
 export const authRouter = Router()
 
+/** 改過密碼的示範帳號：登入頁不能再帶入原本的示範密碼 */
+async function demoAccounts(sbx: string) {
+  const changed = await q(pool, 'SELECT username FROM users WHERE sandbox_id = ? AND pw_changed = 1', [sbx])
+  const set = new Set(changed.map((u) => u.username))
+  return DEMO_ACCOUNTS.map((a) => (set.has(a.username) ? { ...a, password: '' } : a))
+}
+
 /** 進站第一個呼叫：準備沙盒與 CSRF token，回傳目前登入狀態 */
-authRouter.get('/session', sandboxLimiter, ensureSandbox, (req, res) => {
+authRouter.get('/session', sandboxLimiter, ensureSandbox, async (req, res) => {
   const csrf = issueCsrf(req, res)
   res.json({
     user: req.user ? publicUser(req.user) : null,
     csrf,
     sandbox: { expiresAt: sandboxExpiresAt(req.sandbox!.lastSeenAt), created: !!res.locals.sandboxCreated },
-    demoAccounts: DEMO_ACCOUNTS,
+    demoAccounts: await demoAccounts(req.sandbox!.id),
   })
 })
 
@@ -83,7 +90,7 @@ authRouter.post('/auth/login', requireSandbox, loginLimiter, async (req, res) =>
   const { username, password } = body(req, loginSchema)
   const u = await verifyPassword(req.sandbox!.id, username, password)
   await exec(pool, 'UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = ? WHERE id = ?', [
-    localNow(),
+    sandboxNow(req.sandbox!),
     u.id,
   ])
   issueSession(res, u as { id: number; token_version: number }, req.sandbox!.id)
@@ -115,7 +122,7 @@ authRouter.post('/auth/password', requireSandbox, async (req, res) => {
   // token_version + 1：其他裝置上的舊登入全部失效
   await exec(
     pool,
-    'UPDATE users SET password_hash = ?, must_change_pw = 0, failed_attempts = 0, token_version = token_version + 1 WHERE id = ?',
+    'UPDATE users SET password_hash = ?, must_change_pw = 0, pw_changed = 1, reset_requested_at = NULL, failed_attempts = 0, token_version = token_version + 1 WHERE id = ?',
     [hash, req.user.id],
   )
   const [u] = await q(pool, 'SELECT * FROM users WHERE id = ?', [req.user.id])
@@ -133,11 +140,18 @@ authRouter.patch('/auth/profile', requireSandbox, async (req, res) => {
   res.json({ user: publicUser({ ...req.user, name }) })
 })
 
-/** 忘記密碼：不論帳號是否存在都回同樣訊息（避免被拿來試帳號） */
+/** 忘記密碼：送出申請等管理者重設。不論帳號是否存在都回同樣訊息（避免被拿來試帳號） */
 authRouter.post('/auth/forgot', requireSandbox, loginLimiter, async (req, res) => {
   const username = typeof req.body?.username === 'string' ? req.body.username.trim().slice(0, 32) : ''
-  if (username && (await findUser(req.sandbox!.id, username))) await audit(req, '安全', `帳號 ${username} 申請重設密碼`)
-  res.json({ message: '若帳號存在，重設連結已寄至學校公務信箱' })
+  const u = username ? await findUser(req.sandbox!.id, username) : undefined
+  if (u && u.status === '啟用' && !toRoles(u.roles).includes('student')) {
+    await exec(pool, 'UPDATE users SET reset_requested_at = COALESCE(reset_requested_at, ?) WHERE id = ?', [
+      sandboxNow(req.sandbox!),
+      u.id,
+    ])
+    await audit(req, '安全', `帳號 ${username} 申請重設密碼`)
+  }
+  res.json({ message: '已送出申請，管理者重設後會把臨時密碼交給你' })
 })
 
 /** 把自己的示範環境還原成初始資料 */

@@ -1,7 +1,7 @@
 // 登入狀態：進站先取 /api/session（同時建立訪客沙盒），再依角色決定可進入的頁面
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import type { Bootstrap, DEMO_ACCOUNTS, Me } from '@sched/shared'
+import type { Bootstrap, Me } from '@sched/shared'
 import { api, onApiError, setCsrf } from '../lib/api'
 import { loadPage } from '../pages/loaders'
 import { clearData } from './data'
@@ -13,7 +13,8 @@ export interface Session {
   user: Me | null
   csrf: string
   sandbox: { expiresAt: string; created: boolean }
-  demoAccounts: typeof DEMO_ACCOUNTS
+  /** 作品集示範帳號；改過密碼的，password 是空字串 */
+  demoAccounts: { username: string; password: string; label: string; name: string }[]
 }
 
 export function useSession() {
@@ -63,6 +64,20 @@ const clearUserData = (qc: QueryClient) => {
   clearData()
 }
 
+/** 示範帳號的密碼改過之後，登入頁和「切換身分」不再使用原本的示範密碼 */
+export function useDemoPasswordChanged() {
+  const qc = useQueryClient()
+  return (username: string) =>
+    qc.setQueryData<Session>(
+      ['session'],
+      (s) =>
+        s && {
+          ...s,
+          demoAccounts: s.demoAccounts.map((a) => (a.username === username ? { ...a, password: '' } : a)),
+        },
+    )
+}
+
 /** 進系統：資料和首頁都載好，再一次換掉整個畫面，不會先閃過載入中 */
 export function useEnter() {
   const qc = useQueryClient()
@@ -77,6 +92,22 @@ export function useEnter() {
     setViewTerm('')
     if (data) qc.setQueryData(q.queryKey, data)
     setUser(user)
+  }
+}
+
+/** 登出：重新取一次登入資訊，剛改過密碼的示範帳號就不會帶入舊密碼 */
+export function useLogout() {
+  const qc = useQueryClient()
+  return async () => {
+    await api.post('/auth/logout').catch(() => null)
+    const s = await api.get<Session>('/session').catch(() => null)
+    if (s) setCsrf(s.csrf)
+    clearUserData(qc)
+    setViewTerm('')
+    qc.setQueryData<Session>(['session'], (old) => {
+      const now = s ?? old
+      return now && { ...now, user: null }
+    })
   }
 }
 

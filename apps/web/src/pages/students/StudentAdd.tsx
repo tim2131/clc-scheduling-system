@@ -17,7 +17,7 @@ function AddBody() {
   const d = useData()
   const patch = usePatch()
   const tour = d.program === 'tour'
-  const groups = tour ? [...new Set(d.students.map((s) => s.special))] : [...SPECIAL_STATUSES]
+  const groups = tour ? d.cur.groups.map((g) => g.name) : [...SPECIAL_STATUSES]
   const [v, setV] = useState({
     zh: '',
     en: '',

@@ -20,12 +20,15 @@ import { api } from '../../lib/api'
 import { slash } from '../../lib/date'
 import { downloadCsv } from '../../lib/export'
 import { run, useData, usePatch } from '../../state/data'
+import { useDemoPasswordChanged } from '../../state/session'
 import { Icon } from '../../ui/Icon'
 import { FormBody } from '../../ui/FormBody'
 import { closeModal, confirmBox, openModal, toast } from '../../ui/store'
 import { Tabs } from '../../ui/Tabs'
 import { FieldError, Options, usePager } from '../common'
 import { SubjectsTab } from './SubjectsTab'
+import { TermsTab } from './TermsTab'
+import { found } from '../../lib/search'
 
 const TABS = [
   ['acct', '帳號與權限'],
@@ -51,36 +54,49 @@ const useAccounts = () =>
 
 const STAFF_COLOR: Record<StaffRole, string> = { admin: 'rl0', teacher: 'rl1', placer: 'rl2' }
 
-/** 臨時密碼只在建立成功時顯示一次 */
-function TempPassword({ username, temp }: { username: string; temp: string }) {
+/** 臨時密碼只顯示這一次，由管理者直接交給本人（系統不寄信） */
+function TempPassword({ name, username, temp }: { name: string; username: string; temp: string }) {
   return (
     <>
       <div className="mb">
-        <div className="note blue">
-          <Icon n="check" c="#28737d" />
+        <div className="trf">
           <div>
-            帳號 <b>{username}</b> 已建立。請將臨時密碼交給本人，首次登入會被要求變更密碼。
-            <br />
-            <span className="small muted">臨時密碼只會顯示這一次。</span>
+            <span>姓名</span>
+            <b>{name}</b>
+          </div>
+          <div>
+            <span>帳號</span>
+            <b>{username}</b>
+          </div>
+          <div>
+            <span>臨時密碼</span>
+            <div className="pwr">
+              <b id="pwV">{temp}</b>
+              <button
+                type="button"
+                className="btn sm ol2"
+                onClick={() => navigator.clipboard?.writeText(temp).then(() => toast('已複製臨時密碼'))}
+              >
+                <Icon n="copy" /> 複製
+              </button>
+            </div>
           </div>
         </div>
-        <p className="temppw">{temp}</p>
+        <div className="note blue" style={{ marginTop: 16 }}>
+          <Icon n="info" c="#4a5b66" />
+          <div>這組密碼只顯示這一次，請直接交給本人。本人用臨時密碼登入後，會先跳出變更密碼視窗，改完才能使用。</div>
+        </div>
       </div>
       <div className="mf">
-        <button
-          type="button"
-          className="btn big pri"
-          onClick={() => navigator.clipboard?.writeText(temp).then(() => toast('已複製臨時密碼'))}
-        >
-          <Icon n="copy" /> 複製密碼
-        </button>
-        <button type="button" className="btn big grey" onClick={closeModal}>
-          關閉
+        <button type="button" className="btn big ok" onClick={closeModal}>
+          我知道了
         </button>
       </div>
     </>
   )
 }
+const showTemp = (title: string, p: { name: string; username: string; temp: string }) =>
+  openModal({ title, cls: 'mid', raw: true, body: <TempPassword {...p} /> })
 
 /** 建立／編輯帳號：同一個人可以同時有多種身分，權限會合併 */
 function AccountForm({ a }: { a?: Account }) {
@@ -95,8 +111,6 @@ function AccountForm({ a }: { a?: Account }) {
     status: (a?.status === '停用' ? '停用' : '啟用') as '啟用' | '停用',
   })
   const [err, setErr] = useState<Record<string, string>>({})
-  const [temp, setTemp] = useState('')
-  if (temp) return <TempPassword username={v.username} temp={temp} />
   const isTeacher = v.roles.includes('teacher')
   const done = (r: { accounts: Account[] }) => qc.setQueryData(['accounts'], r.accounts)
   const save = async () => {
@@ -120,7 +134,7 @@ function AccountForm({ a }: { a?: Account }) {
       )
       if (!r) return
       done(r)
-      setTemp(r.tempPassword)
+      showTemp('建立帳號完成', { name: v.name, username: v.username, temp: r.tempPassword })
     }
   }
   return (
@@ -212,7 +226,7 @@ function AccountForm({ a }: { a?: Account }) {
         )}
         <p className="small muted" style={{ marginTop: 14 }}>
           {!a
-            ? '建立後以臨時密碼登入，首次登入強制變更密碼。'
+            ? '建立後會顯示一組臨時密碼，請直接交給本人。首次登入會要求改成新密碼。'
             : self
               ? '不能移除自己的管理者身分，也不能停用自己。'
               : '變更身分或停用後，這個帳號目前的登入會立即失效。'}
@@ -247,6 +261,23 @@ function AccountsTab() {
   const q = useAccounts()
   const qc = useQueryClient()
   const accounts = q.data ?? []
+  const d = useData()
+  const patch = usePatch()
+  const changed = useDemoPasswordChanged()
+  const reset = async (a: Account) => {
+    const ok = await confirmBox({
+      title: '重設密碼',
+      okText: '確認重設',
+      msg: `確定要重設「${a.name}」的密碼？原本的密碼會馬上失效。`,
+    })
+    if (!ok) return
+    const r = await run(api.post<{ accounts: Account[]; tempPassword: string }>(`/accounts/${a.id}/reset-password`))
+    if (!r) return
+    qc.setQueryData(['accounts'], r.accounts)
+    patch.pwRequests(r.accounts.filter((x) => x.resetRequested).map((x) => x.name))
+    changed(a.username)
+    showTemp('重設密碼完成', { name: a.name, username: a.username, temp: r.tempPassword })
+  }
   return (
     <>
       <div className="row" style={{ marginBottom: 14 }}>
@@ -299,6 +330,11 @@ function AccountsTab() {
                   >
                     {a.status}
                   </span>
+                  {a.resetRequested && (
+                    <span className="pill p-red" style={{ fontSize: 12.5, marginLeft: 6 }}>
+                      申請重設
+                    </span>
+                  )}
                 </td>
                 <td>{a.lastLoginAt ?? '—'}</td>
                 <td>
@@ -315,20 +351,9 @@ function AccountsTab() {
                     <button
                       className="btn xs"
                       style={{ background: '#9e9e9e', color: '#fff' }}
-                      onClick={async () => {
-                        const ok = await confirmBox({
-                          title: '重設密碼',
-                          okText: '寄送重設連結',
-                          msg: `將寄送密碼重設連結給 ${a.username}，並解除登入失敗鎖定。`,
-                        })
-                        if (!ok) return
-                        const r = await run(
-                          api.post<{ accounts: Account[]; message: string }>(`/accounts/${a.id}/reset-password`),
-                        )
-                        if (!r) return
-                        qc.setQueryData(['accounts'], r.accounts)
-                        toast(r.message)
-                      }}
+                      disabled={a.username === d.me.username}
+                      title={a.username === d.me.username ? '自己的密碼請用右上角帳號選單的「變更密碼」' : undefined}
+                      onClick={() => reset(a)}
                     >
                       <Icon n="lock" /> 重設密碼
                     </button>
@@ -385,128 +410,6 @@ const RULES = [
   ['regradeGap', '回流生空 2 季以上建議重新分級測驗'],
   ['autoAssign', '續讀生確定續讀時自動分配下一季'],
 ] as const
-
-function TermForm({ t }: { t: Term }) {
-  const patch = usePatch()
-  const [v, setV] = useState({ start: t.start, end: t.end, weeks: t.weeks })
-  const [err, setErr] = useState('')
-  const set = (p: Partial<typeof v>) => {
-    setV({ ...v, ...p })
-    setErr('')
-  }
-  const save = async () => {
-    const e = !v.start
-      ? '請填開課日'
-      : !v.end
-        ? '請填結束日'
-        : v.end <= v.start
-          ? '結束日要晚於開課日'
-          : !(Number.isInteger(v.weeks) && v.weeks > 0 && v.weeks <= 20)
-            ? '週數要在 1–20 之間'
-            : ''
-    setErr(e)
-    if (e) return false
-    const r = await run(api.patch<{ terms: Term[] }>('/terms', { terms: [{ id: t.id, ...v }] }))
-    if (!r) return false
-    patch.terms(r.terms)
-    toast(`已儲存${t.id}的日期`)
-  }
-  const bad = err ? ' bad' : ''
-  return (
-    <FormBody onSave={save}>
-      <div className="fld">
-        <label htmlFor="tfStart">開課日：</label>
-        <input
-          className={'in' + bad}
-          type="date"
-          id="tfStart"
-          value={v.start}
-          onChange={(e) => set({ start: e.target.value })}
-        />
-      </div>
-      <div className="fld" style={{ marginTop: 14 }}>
-        <label htmlFor="tfEnd">結束日：</label>
-        <input
-          className={'in' + bad}
-          type="date"
-          id="tfEnd"
-          value={v.end}
-          onChange={(e) => set({ end: e.target.value })}
-        />
-      </div>
-      <div className="fld" style={{ marginTop: 14 }}>
-        <label htmlFor="tfWeeks">週數：</label>
-        <input
-          className={'in' + bad}
-          type="number"
-          id="tfWeeks"
-          min={1}
-          max={20}
-          value={v.weeks || ''}
-          onChange={(e) => set({ weeks: Number(e.target.value) })}
-        />
-        <FieldError msg={err} />
-      </div>
-    </FormBody>
-  )
-}
-
-/** 季別行事曆：日期有調整時在這裡改，行事曆、重複課程、衝堂檢查都會跟著更新 */
-function TermsTab() {
-  const d = useData()
-  // 過去的季別只留紀錄，不開放修改
-  const rows = d.terms.filter((t) => t.program !== 'reg' || t.start >= d.base.start)
-  return (
-    <>
-      <p className="muted" style={{ margin: '0 0 14px' }}>
-        日期有調整時按「編輯」修改，行事曆、重複課程與衝堂檢查都會跟著更新。
-      </p>
-      <div className="scroll">
-        <table className="tbl z nw">
-          <thead>
-            <tr>
-              <th>季別</th>
-              <th>類別</th>
-              <th>開課日</th>
-              <th>結束日</th>
-              <th>週數</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((t) => (
-              <tr key={t.id}>
-                <td>
-                  <b>{t.id}</b>
-                  {t.id === d.base.id && (
-                    <span className="pill p-ok" style={{ fontSize: 12, marginLeft: 6 }}>
-                      本季
-                    </span>
-                  )}
-                </td>
-                <td>{PROGRAMS[t.program].label}</td>
-                <td>{slash(t.start)}</td>
-                <td>{slash(t.end)}</td>
-                <td>{t.weeks} 週</td>
-                <td>
-                  <button
-                    type="button"
-                    className="btn xs vw"
-                    onClick={() =>
-                      openModal({ title: `編輯${t.id}日期`, cls: 'sm', raw: true, body: <TermForm t={t} /> })
-                    }
-                  >
-                    <Icon n="pencil" /> 編輯
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
-  )
-}
 
 function RuleTab() {
   const d = useData()
@@ -715,7 +618,7 @@ function LogTab() {
   })
   const logs = q.data ?? []
   const [kw, setKw] = useState('')
-  const l = kw ? logs.filter((x) => (x.user + x.action + x.detail).includes(kw)) : logs
+  const l = logs.filter((x) => found(kw, x.user, x.action, x.detail))
   const p = usePager(l, 20, kw)
   return (
     <>

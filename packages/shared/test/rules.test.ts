@@ -4,15 +4,21 @@ import {
   conflictKey,
   conflicts,
   courseTime,
+  currentTerm,
   daysName,
   fillSeats,
   findTransferCourse,
+  fixedHolidays,
   forcedOk,
   heat,
   lowClass,
   moveConflicts,
   nextCode,
   occursOn,
+  offClasses,
+  offLocked,
+  offTeachers,
+  offYear,
   overlap,
   planKey,
   planNextTerm,
@@ -23,9 +29,16 @@ import {
   studentIssues,
   teacherHours,
   teacherState,
+  termDateError,
+  termLabel,
+  termStatus,
   timeLabel,
   weekNo,
   wishRank,
+  wishStatus,
+  wishTarget,
+  yearDraft,
+  yearError,
 } from '../src'
 import type { Course, Student, Term } from '../src'
 
@@ -86,7 +99,10 @@ const term = (id: string, start: string, end: string, program: Term['program'] =
   start,
   end,
   weeks: 10,
-  state: 'open',
+  year: 2027,
+  from: null,
+  en: '',
+  groups: [],
 })
 const W = term('W', '2026-12-07', '2027-02-19')
 
@@ -280,6 +296,82 @@ describe('自動分配下一季', () => {
     expect(p.seats.C2).toEqual(['S3', 'S5'])
     expect(p.wait).toEqual([])
   })
+  it('這一季沒有上到課的：未判定送智慧分班，有級數的保留原級數待確認', () => {
+    const at = (s: Student) => planNextTerm(src, [s], 'W', { scope: 'students' }).stu[0]!
+    expect(at(stu('S9', { level: '—' }))).toMatchObject({ st: '送智慧分班', to: '—' })
+    expect(at(stu('S9', { level: 'B' }))).toMatchObject({ st: '待確認', to: 'B1' })
+    expect(at(stu('S9', { type: 'new', level: 'C', code: '3' }))).toMatchObject({ st: '待確認', to: 'C3' })
+    // 學習歷程有這一季，表示上過課
+    expect(at(stu('S9', { level: 'B', hist: [['W', 'B']] }))).toMatchObject({ st: '自動分配', to: 'C1' })
+  })
+})
+
+describe('年度與換季', () => {
+  const t = (id: string, start: string, end: string, year: number, program: Term['program'] = 'reg') => ({
+    ...term(id, start, end, program),
+    year,
+  })
+  const terms = [
+    t('2027冬季班', '2026-12-07', '2027-02-19', 2027),
+    t('2027春季班', '2027-03-08', '2027-05-28', 2027),
+    t('2027夏季班', '2027-06-14', '2027-08-20', 2027),
+    t('2027秋季班', '2027-09-06', '2027-11-19', 2027),
+    t('2027暑期短期班 I', '2027-06-14', '2027-07-16', 2027, 'short'),
+  ]
+  const cur = (d: string) => currentTerm(terms, d).id
+  it('開課日當天換成新的一季，兩季中間算前一季', () => {
+    expect(cur('2026-12-06')).toBe('2027冬季班')
+    expect(cur('2027-03-07')).toBe('2027冬季班')
+    expect(cur('2027-03-08')).toBe('2027春季班')
+    expect(terms.map((x) => termStatus(terms, x, '2027-03-08'))).toEqual([
+      '已結束',
+      '本季',
+      '下一季',
+      '未開課',
+      '未開課',
+    ])
+    expect(termStatus(terms, terms[4]!, '2027-07-16')).toBe('進行中')
+    expect(termStatus(terms, terms[4]!, '2027-07-17')).toBe('已結束')
+    expect(termLabel(terms, terms[2]!, '2027-03-08')).toBe('2027夏季班（下一季）')
+  })
+  it('新增年度：日期往後推 52 週，星期幾不變；要依序新增', () => {
+    const d = yearDraft(terms, 2028)
+    expect(d.map((x) => x.id)).toEqual([
+      '2028冬季班',
+      '2028春季班',
+      '2028夏季班',
+      '2028秋季班',
+      '2028暑期短期班 I',
+      '2028暑期短期班 II',
+    ])
+    expect(d[0]).toMatchObject({ start: '2027-12-06', end: '2028-02-18' })
+    expect(yearError(terms, 2028, d)).toBeNull()
+    expect(yearError(terms, 2029, yearDraft(terms, 2029))![1]).toContain('2028')
+    expect(yearError(terms, 2027, d)![1]).toBe('季別名稱不正確')
+    expect(yearError(terms, 2028, [])![1]).toBe('請至少勾選一個季別')
+    const clash = d.map((x) => (x.id === '2028冬季班' ? { ...x, start: '2027-11-15' } : x))
+    expect(yearError(terms, 2028, clash)).toEqual(['2028冬季班', '2028冬季班的日期和2027秋季班重疊，請調整'])
+    const swap = d.map((x) => (x.id === '2028春季班' ? { ...x, start: '2027-12-01', end: '2027-12-04' } : x))
+    expect(yearError(terms, 2028, swap)![1]).toContain('開課日要晚於')
+  })
+  it('改日期：不能和前後季重疊，也不能對調順序', () => {
+    const fix = (o: Partial<Term>) => termDateError(terms, { ...terms[1]!, ...o })
+    expect(fix({ start: '2027-03-01' })).toBe('')
+    expect(fix({ start: '2027-02-01' })).toContain('重疊')
+    expect(fix({ start: '2027-12-01', end: '2027-12-20' })).toContain('前一季之後')
+    expect(fix({ end: '2027-03-01' })).toBe('結束日要晚於開課日')
+    expect(fix({ weeks: 0 })).toContain('週數')
+  })
+  it('志願收集：換季後要重新設定，期間內才能填', () => {
+    const s = { wishTerm: 'A', wishOpen: true, wishStart: '2027-01-01', wishEnd: '2027-01-31' }
+    expect(wishStatus(s, 'B', '2027-01-10')).toBe('尚未設定')
+    expect(wishStatus(s, 'A', '2026-12-31')).toBe('尚未開始')
+    expect(wishStatus(s, 'A', '2027-01-31')).toBe('收集中')
+    expect(wishStatus(s, 'A', '2027-02-01')).toBe('已截止')
+    expect(wishStatus({ ...s, wishOpen: false }, 'A', '2027-01-10')).toBe('已截止')
+    expect(wishTarget(terms, '2027-01-10').id).toBe('2027春季班')
+    expect(wishTarget(terms, '2027-10-10').id).toBe('2027秋季班')
+  })
 })
 
 describe('時段志願序', () => {
@@ -296,7 +388,7 @@ describe('時段志願序', () => {
       stu('S1', { prefs: ['2', '3'] }),
       stu('S2', { prefs: ['1'] }),
       stu('S3', { code: '2', prefs: ['2'] }),
-      stu('S4', { type: 'cont', prefs: ['2', '1'], enroll: '2026-01-01 09:00' }),
+      stu('S4', { hist: [['W', 'A']], prefs: ['2', '1'], enroll: '2026-01-01 09:00' }),
     ])
     expect(p.seats).toEqual({ C1: ['S2', 'S4'], C2: ['S3'], C3: ['S1'] })
     expect(at(p, 'S1')).toMatchObject({ to: 'B3', rank: 2, full: false })
@@ -344,4 +436,37 @@ it('學生申請換時段：找同級、有名額、人數最少的班', () => {
   ])
   expect(findTransferCourse(list, { id: 'S1', level: 'A' }, '3', 'W')?.id).toBe('C3')
   expect(findTransferCourse(list, { id: 'S1', level: 'A' }, '4', 'W')).toBeNull()
+})
+
+describe('停課日', () => {
+  const winter = term('W', '2026-12-07', '2027-02-19')
+  it('只算當天真的有課、而且已經發布的班', () => {
+    const mon = mk('a', { teacher: 'T1' })
+    const thu = mk('b', { days: [4], teacher: 'T2' })
+    const draft = mk('c', { days: [5], teacher: 'T3', status: '草稿' })
+    const list = recode([mon, thu, draft])
+    const fri = { start: '2027-01-01', end: '2027-01-01' }
+    expect(offClasses([winter], list, fri).map((x) => x.c.id)).toEqual(['a'])
+    // 2/4（四）到 2/10（三）：a 有 5 天、b 有 1 天
+    const newYear = { start: '2027-02-04', end: '2027-02-10' }
+    expect(offClasses([winter], list, newYear)).toHaveLength(6)
+    expect(offTeachers([winter], list, newYear)).toEqual(['T1', 'T2'])
+    expect(offClasses([winter], list, { start: '2027-03-01', end: '2027-03-01' })).toEqual([])
+  })
+  it('年度跟著碰到的季別；季別結束後不能再改', () => {
+    const xmas = { start: '2026-12-25', end: '2026-12-25' }
+    expect(offYear([winter], xmas)).toBe(2027)
+    expect(offYear([winter], { start: '2026-11-28', end: '2026-11-28' })).toBe(2026)
+    const spring = term('2027春季班', '2027-03-08', '2027-05-28')
+    expect(offLocked([winter, spring], xmas, '2027-02-01')).toBe(false)
+    expect(offLocked([winter, spring], xmas, '2027-03-08')).toBe(true)
+  })
+  it('國定假日遇週六往前補、遇週日往後補，已經有的跳過', () => {
+    const l = fixedHolidays(2028, [])
+    expect(l[0]).toMatchObject({ start: '2027-12-24', name: '行憲紀念日補假' })
+    expect(l[1]).toMatchObject({ start: '2027-12-31', name: '元旦補假', en: "New Year's Day (observed)" })
+    expect(fixedHolidays(2028, [{ start: '2027-12-20', end: '2028-01-02' }]).map((h) => h.start)).not.toContain(
+      '2027-12-24',
+    )
+  })
 })

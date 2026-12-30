@@ -181,6 +181,12 @@ function ImportFlow({
 
   return (
     <>
+      {d.locked && (
+        <div className="note" style={{ marginBottom: 16 }}>
+          <Icon n="lock" c="#4a5b66" />
+          <div>{d.term}已結束，不能再匯入資料。要匯入請先切換到其他季別。</div>
+        </div>
+      )}
       <div className="grid3" style={{ marginBottom: 20 }}>
         <div className="fld">
           <label htmlFor="impType">匯入資料類型：</label>
@@ -392,7 +398,12 @@ function ImportFlow({
         <button type="button" className="btn big ol" onClick={() => file.current?.click()}>
           <Icon n="refresh" /> {done ? '匯入其他檔案' : '修正後重新匯入'}
         </button>
-        <button type="button" className="btn big ok" disabled={busy || !!done || !good.length} onClick={submit}>
+        <button
+          type="button"
+          className="btn big ok"
+          disabled={busy || !!done || !good.length || d.locked}
+          onClick={submit}
+        >
           <Icon n="importFile" /> {done ? '已匯入完成' : busy ? '匯入中…' : `匯入正確資料（${good.length} 筆）`}
         </button>
       </div>

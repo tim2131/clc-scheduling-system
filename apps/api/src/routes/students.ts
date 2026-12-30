@@ -12,12 +12,12 @@ import {
 import { exec, pool, tx } from '../db/pool'
 import { audit } from '../lib/audit'
 import { badRequest, notFound } from '../lib/errors'
-import { localNow } from '../lib/time'
+import { sandboxNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
 import { notify } from '../services/notices'
 import { setStudents } from '../services/courses'
-import { loadCourses, loadRooms, loadStudent, loadStudents, pickTerm } from '../services/repo'
+import { loadCourses, loadRooms, loadStudent, loadStudents, pickOpenTerm } from '../services/repo'
 import { insertStudent } from '../services/students'
 
 /** 欄位 → [資料表, 欄位名, 是否為 JSON] */
@@ -43,9 +43,9 @@ const canJudge = requireRole('admin', 'placer')
 studentsRouter.post('/', adminOnly, async (req, res) => {
   const v = body(req, studentCreateSchema)
   const sbx = req.sandbox!.id
-  const term = await pickTerm(pool, sbx, req.query.term)
+  const term = await pickOpenTerm(pool, req.sandbox!, req.query.term)
   const id = await tx(async (conn) => {
-    const id = await insertStudent(conn, sbx, term, v)
+    const id = await insertStudent(conn, req.sandbox!, term, v)
     await audit(req, '新增', `學生 ${v.zh}（${v.en}）・${term.id}`, conn)
     return id
   })
@@ -56,7 +56,7 @@ studentsRouter.patch('/:id', adminOnly, async (req, res) => {
   const id = param(req, 'id')
   const v = body(req, studentPatchSchema)
   const sbx = req.sandbox!.id
-  const term = await pickTerm(pool, sbx, req.query.term)
+  const term = await pickOpenTerm(pool, req.sandbox!, req.query.term)
   const keys = Object.keys(v).filter((k) => k in COLS)
   await tx(async (conn) => {
     if (!(await loadStudent(conn, sbx, term.id, id))) throw notFound('找不到這位學生')
@@ -84,7 +84,7 @@ studentsRouter.patch('/:id', adminOnly, async (req, res) => {
 /** 自動編班：把已判定級數、還沒編班的學生排進剩下的名額（新生分批匯入後使用） */
 studentsRouter.post('/place', adminOnly, async (req, res) => {
   const sbx = req.sandbox!.id
-  const term = await pickTerm(pool, sbx, req.query.term)
+  const term = await pickOpenTerm(pool, req.sandbox!, req.query.term)
   if (term.program === 'tour') throw badRequest('遊學團以團為單位排課，不用自動編班')
   const out = await tx(async (conn) => {
     const [courses, students, rooms] = [
@@ -108,14 +108,14 @@ studentsRouter.post('/place', adminOnly, async (req, res) => {
 studentsRouter.post('/level', canJudge, async (req, res) => {
   const { ids, level, why } = body(req, judgeSchema)
   const sbx = req.sandbox!.id
-  const term = await pickTerm(pool, sbx, req.query.term)
+  const term = await pickOpenTerm(pool, req.sandbox!, req.query.term)
   if (term.program === 'tour') throw badRequest('遊學團不分級')
   const undo = await tx(async (conn) => {
     const picked = (await loadStudents(conn, sbx, term.id)).filter((s) => ids.includes(s.id))
     if (picked.length !== new Set(ids).size) throw notFound('有學生不在這一季的名單，請重新整理')
     if (level !== 'sug' && !why && picked.some((s) => s.sug !== level))
       throw badRequest('和系統建議不同時，請填寫改判原因')
-    const at = localNow()
+    const at = sandboxNow(req.sandbox!)
     const by = req.user!.name.slice(0, 16)
     for (const s of picked) {
       const to = level === 'sug' ? s.sug : level
@@ -127,7 +127,7 @@ studentsRouter.post('/level', canJudge, async (req, res) => {
       )
       // 級數改了就通知學生（學生端的「分班級數」也會跟著更新）
       if (to !== s.level)
-        await notify(conn, sbx, 'student', [s.id], {
+        await notify(conn, req.sandbox!, 'student', [s.id], {
           kind: '分級',
           title: `分班級數更新：${to} 級`,
           body: `${by} 老師完成級數判定，你的級數${s.level === '—' ? '為' : `由 ${s.level} 級調整為`} ${to} 級，班級會依新的級數安排。`,
@@ -157,7 +157,7 @@ studentsRouter.post('/level', canJudge, async (req, res) => {
 studentsRouter.post('/level/undo', canJudge, async (req, res) => {
   const { rows } = body(req, judgeUndoSchema)
   const sbx = req.sandbox!.id
-  const term = await pickTerm(pool, sbx, req.query.term)
+  const term = await pickOpenTerm(pool, req.sandbox!, req.query.term)
   await tx(async (conn) => {
     for (const r of rows)
       await exec(
@@ -174,7 +174,7 @@ studentsRouter.post('/level/undo', canJudge, async (req, res) => {
 /** 智慧判定：尚未判定的學生產生系統建議級數 */
 studentsRouter.post('/judge', canJudge, async (req, res) => {
   const sbx = req.sandbox!.id
-  const term = await pickTerm(pool, sbx, req.query.term)
+  const term = await pickOpenTerm(pool, req.sandbox!, req.query.term)
   const r = await exec(
     pool,
     "UPDATE enrollments SET judge = '待判定' WHERE sandbox_id = ? AND term_id = ? AND judge = '尚未判定'",
@@ -188,7 +188,7 @@ studentsRouter.post('/judge', canJudge, async (req, res) => {
 studentsRouter.post('/sync', canJudge, async (req, res) => {
   const { ids } = body(req, syncSchema)
   const sbx = req.sandbox!.id
-  const term = await pickTerm(pool, sbx, req.query.term)
+  const term = await pickOpenTerm(pool, req.sandbox!, req.query.term)
   const r = await exec(
     pool,
     `UPDATE enrollments SET judge = '已同步' WHERE sandbox_id = ? AND term_id = ? AND judge = '判定完成' AND level <> '—'

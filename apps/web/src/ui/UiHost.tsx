@@ -130,7 +130,7 @@ export function UiHost() {
       )}
       {ui.toast && (
         <div className="toast" role="status" key={ui.toast.id}>
-          <Icon n="check" c="#7ee0b5" />
+          <Icon n={ui.toast.warn ? 'excl' : 'check'} c={ui.toast.warn ? '#ffc46b' : '#7ee0b5'} />
           {ui.toast.msg}
         </div>
       )}

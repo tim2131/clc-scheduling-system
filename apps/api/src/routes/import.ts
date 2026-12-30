@@ -8,7 +8,7 @@ import { requireRole } from '../middleware/auth'
 import { body } from '../middleware/validate'
 import { insertCourses } from '../services/courses'
 import { assertRefs } from '../services/refs'
-import { loadCourses, loadRooms, loadStudents, loadSubjects, loadTeachers, pickTerm } from '../services/repo'
+import { loadCourses, loadRooms, loadStudents, loadSubjects, loadTeachers, pickOpenTerm } from '../services/repo'
 import { insertStudent } from '../services/students'
 import { addMissing } from '../services/subjects'
 
@@ -42,7 +42,7 @@ importRouter.post('/:kind', async (req, res) => {
   const kind = req.params.kind as ImportKind
   if (!Object.hasOwn(importSchemas, kind)) throw notFound('沒有這種匯入類型')
   const sbx = req.sandbox!.id
-  const term = await pickTerm(pool, sbx, req.query.term)
+  const term = await pickOpenTerm(pool, req.sandbox!, req.query.term)
   let count = 0
   let detail = ''
   await tx(async (conn) => {
@@ -55,7 +55,7 @@ importRouter.post('/:kind', async (req, res) => {
         rows.flatMap((r) => r.id ?? []),
         '。舊生請改用「續讀調查結果」匯入',
       )
-      for (const r of rows) await insertStudent(conn, sbx, term, r)
+      for (const r of rows) await insertStudent(conn, req.sandbox!, term, r)
       count = rows.length
     } else if (kind === 'teachers') {
       const { rows } = body(req, importSchemas.teachers)
@@ -124,7 +124,6 @@ importRouter.post('/:kind', async (req, res) => {
     } else if (kind === 'courses') {
       // 清單沒有的課程名稱先加進去；有上課時間的列建立成草稿，排好學生再發布
       const { rows } = body(req, importSchemas.courses)
-      if (term.state === 'closed') throw conflict(`${term.id}還沒有開放排課，請先發佈前一季的課表`)
       const plans = rows.flatMap((r) => (r.plan ? [{ ...r.plan, name: r.name, type: r.type }] : []))
       await assertRefs(conn, sbx, {
         teachers: plans.flatMap((p) => p.teacher ?? []),
@@ -138,7 +137,14 @@ importRouter.post('/:kind', async (req, res) => {
       await insertCourses(
         conn,
         sbx,
-        plans.map((p) => ({ ...p, term: term.id, students: [], repeat: DEFAULT_REPEAT, status: '草稿' as const })),
+        plans.map((p) => ({
+          ...p,
+          teacher: p.teacher ?? '',
+          term: term.id,
+          students: [],
+          repeat: DEFAULT_REPEAT,
+          status: '草稿' as const,
+        })),
       )
       count = rows.length
       detail = `：建立 ${plans.length} 門課程、新增 ${added.length} 個課程名稱`

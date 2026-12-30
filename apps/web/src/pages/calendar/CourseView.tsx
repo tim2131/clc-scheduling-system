@@ -29,7 +29,8 @@ function CourseViewBody({ id }: { id: string }) {
         <p>這門課程已被刪除。</p>
       </div>
     )
-  const admin = d.can('admin')
+  /** 已結束的季別只能查看 */
+  const admin = d.can('admin') && !d.ended(d.termById(c.term)!)
   const tour = c.level === NO_LEVEL
   const pills: [string, string][] = [
     ['上課季別', c.term],
@@ -37,8 +38,8 @@ function CourseViewBody({ id }: { id: string }) {
     ['學生人數', c.type === '選修' ? '選課中' : `${c.students.length}／${c.cap} 人`],
     ['上課時段', timeLabel(c)],
     ['級數', c.type === '選修' ? '不分級' : `${levelName(c.level)}（${c.code}）`],
-    ['上課教室', d.rName(c.room).replace(' 教室', '') + '教室'],
-    ['授課教師', c.teacher ? d.tName(c.teacher) + ' 老師' : '待指派'],
+    ['上課教室', c.room ? d.rName(c.room).replace(' 教室', '') + '教室' : '未排教室'],
+    ['授課教師', c.teacher ? d.tName(c.teacher) + ' 老師' : '未排教師'],
     ['重複', repeatText(c.repeat, d.termById(c.term))],
   ]
   return (
@@ -147,7 +148,7 @@ function exportTable(d: ReturnType<typeof useData>, list: Course[], mode?: Calen
     class: ['班別', (c: Course) => c.code],
     course: ['課程', (c: Course) => c.name],
     teacher: ['教師', (c: Course) => d.tName(c.teacher)],
-    room: ['教室', (c: Course) => c.room],
+    room: ['教室', (c: Course) => c.room || '未排教室'],
     num: ['人數', (c: Course) => (c.type === '選修' ? '—' : `${c.students.length}/${c.cap}`)],
   } as const
   const order: (keyof typeof cols)[] = ['day', 'time', 'class', 'course', 'teacher', 'room', 'num']

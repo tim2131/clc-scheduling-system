@@ -1,16 +1,17 @@
 // 訪客沙盒：每位訪客第一次進站時複製一份示範資料，閒置超過期限自動清除
 import { createHash, randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { DEMO_ACCOUNTS } from '@sched/shared'
+import { addDays, currentTerm, daysBetween, DEMO_ACCOUNTS, type Term } from '@sched/shared'
 import type { PoolConnection } from 'mysql2/promise'
 import { config } from '../config'
 import { exec, pool, q, tx, type Db } from '../db/pool'
 import { logger } from '../lib/logger'
-import { localNow } from '../lib/time'
+import { localNow, sandboxToday } from '../lib/time'
+import { insertHolidays } from './repo'
 import seed from '../db/seed.json' with { type: 'json' }
 
 /** 示範資料結構有變時加一：帶著舊版沙盒回來的訪客會自動換到新的示範環境 */
-export const SEED_VERSION = 3
+export const SEED_VERSION = 4
 
 export const BCRYPT_COST = config.isTest ? 4 : 12
 
@@ -30,6 +31,25 @@ function getDemoHashes() {
   return demoHashes
 }
 
+export interface Sandbox {
+  id: string
+  lastSeenAt: Date
+  /** 模擬日期：和實際日期差幾天 */
+  dayShift: number
+}
+
+/**
+ * 示範資料排的是 2027 冬季班。訪客在這段期間以外進來時，把示範環境的日期挪到冬季班期間（星期幾不變），
+ * 才不會一打開就是已經換季、沒有課表的畫面。
+ */
+export function demoShift(today = localNow().slice(0, 10)) {
+  const cur = currentTerm(seed.terms as unknown as Term[], '2026-12-31')
+  if (today >= cur.start && today <= addDays(cur.end, -14)) return 0
+  const monday = (d: string) => (new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7
+  const base = '2027-01-04'
+  return daysBetween(today, addDays(base, monday(today)))
+}
+
 const j = (v: unknown) => JSON.stringify(v ?? null)
 
 async function bulk(conn: PoolConnection, table: string, cols: string[], rows: unknown[][]) {
@@ -37,18 +57,28 @@ async function bulk(conn: PoolConnection, table: string, cols: string[], rows: u
   await exec(conn, `INSERT INTO ${table} (${cols.join(', ')}) VALUES ?`, [rows])
 }
 
-/** N 天後的日期（中心當地時間），YYYY-MM-DD */
-const daysLater = (n: number) => localNow(new Date(Date.now() + n * 864e5)).slice(0, 10)
-
 /** 寫入示範資料（沙盒必須是空的） */
-export async function seedSandbox(conn: PoolConnection, sbx: string) {
+export async function seedSandbox(conn: PoolConnection, sandbox: Pick<Sandbox, 'id' | 'dayShift'>) {
+  const sbx = sandbox.id
+  const today = sandboxToday(sandbox)
   const hashes = await getDemoHashes()
   await bulk(
     conn,
     'terms',
-    ['sandbox_id', 'id', 'program', 'start_date', 'end_date', 'weeks', 'state', 'position'],
-    seed.terms.map((t, i) => [sbx, t.id, t.program, t.start, t.end, t.weeks, t.state, i]),
+    ['sandbox_id', 'id', 'program', 'year', 'start_date', 'end_date', 'weeks', 'name_en', 'class_groups'],
+    seed.terms.map((t) => [
+      sbx,
+      t.id,
+      t.program,
+      t.year,
+      t.start,
+      t.end,
+      t.weeks,
+      'en' in t ? t.en : '',
+      'groups' in t ? j(t.groups) : null,
+    ]),
   )
+  await insertHolidays(conn, sbx, seed.holidays)
   await bulk(
     conn,
     'rooms',
@@ -243,7 +273,7 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
   // 一筆待審核的調整申請，讓管理者一進來就看得到這個流程
   const req = seed.students.find((s) => s.id === 'S1150202')
   if (req) {
-    const e = req.e[0]!
+    const e = req.e.find((x) => x.term === '2027冬季班')!
     await bulk(
       conn,
       'student_requests',
@@ -262,7 +292,7 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
         'student',
         'S1150201',
         '分班',
-        '本季分班結果已公布',
+        '2027冬季班分班結果已公布',
         '你被編入 A1-1 綜合聽讀（週一至週五 08:00–10:00，26311 教室，王大明老師）。課表可在「我的課表與分班」查看；時段不方便可以提出調整申請。',
         '林佩君',
         '2026-12-02 10:00:00',
@@ -273,7 +303,7 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
         'T001',
         '課表',
         '2027冬季班課表已發布',
-        '你本季的授課班級與時段已排定，請到「我的課表」確認；如需調整請聯絡排課老師。',
+        '你的授課班級與時段已排定，請到「我的課表」確認；如需調整請聯絡排課老師。',
         '林佩君',
         '2026-12-02 10:00:00',
       ],
@@ -289,8 +319,12 @@ export async function seedSandbox(conn: PoolConnection, sbx: string) {
     conn,
     'settings',
     ['sandbox_id', 'k', 'v'],
-    // 志願收集截止日跟著建立示範環境的日期走，訪客任何時候進來都還在收集期間
-    Object.entries({ ...seed.settings, wishEnd: daysLater(21) }).map(([k, v]) => [sbx, k, j(v)]),
+    // 志願收集期間跟著示範環境的日期走，訪客任何時候進來都還在收集期間
+    Object.entries({ ...seed.settings, wishStart: addDays(today, -14), wishEnd: addDays(today, 21) }).map(([k, v]) => [
+      sbx,
+      k,
+      j(v),
+    ]),
   )
 }
 
@@ -300,27 +334,29 @@ export const hashIp = (ip: string) =>
     .digest('hex')
 
 /** 建立新沙盒；總數超過上限時先清掉最久沒用的 */
-export async function createSandbox(ip: string) {
+export async function createSandbox(ip: string): Promise<Sandbox> {
   const id = randomBytes(16).toString('base64url')
   const [{ n }] = await q<{ n: number }>(pool, 'SELECT COUNT(*) AS n FROM sandboxes')
   if (n >= config.MAX_SANDBOXES) {
     await exec(pool, 'DELETE FROM sandboxes ORDER BY last_seen_at ASC LIMIT ?', [n - config.MAX_SANDBOXES + 1])
   }
   const now = new Date()
+  const dayShift = demoShift()
   await tx(async (conn) => {
     await exec(
       conn,
-      'INSERT INTO sandboxes (id, created_at, last_seen_at, ip_hash, seed_version) VALUES (?, ?, ?, ?, ?)',
-      [id, now, now, hashIp(ip), SEED_VERSION],
+      'INSERT INTO sandboxes (id, created_at, last_seen_at, ip_hash, seed_version, day_shift) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, now, now, hashIp(ip), SEED_VERSION, dayShift],
     )
-    await seedSandbox(conn, id)
+    await seedSandbox(conn, { id, dayShift })
   })
   logger.info({ sandbox: id.slice(0, 6) }, '已建立訪客沙盒')
-  return { id, lastSeenAt: now }
+  return { id, lastSeenAt: now, dayShift }
 }
 
 const CHILD_TABLES = [
   'notices',
+  'holidays',
   'student_requests',
   'ignored_issues',
   'course_students',
@@ -341,21 +377,22 @@ const CHILD_TABLES = [
 export async function resetSandbox(sbx: string) {
   await tx(async (conn) => {
     for (const t of CHILD_TABLES) await exec(conn, `DELETE FROM ${t} WHERE sandbox_id = ?`, [sbx])
-    await exec(conn, 'UPDATE sandboxes SET last_seen_at = ? WHERE id = ?', [new Date(), sbx])
-    await seedSandbox(conn, sbx)
+    const dayShift = demoShift()
+    await exec(conn, 'UPDATE sandboxes SET last_seen_at = ?, day_shift = ? WHERE id = ?', [new Date(), dayShift, sbx])
+    await seedSandbox(conn, { id: sbx, dayShift })
   })
 }
 
-export async function findSandbox(db: Db, sbx: string) {
-  const rows = await q<{ id: string; last_seen_at: string }>(
+export async function findSandbox(db: Db, sbx: string): Promise<Sandbox | null> {
+  const rows = await q<{ id: string; last_seen_at: string; day_shift: number }>(
     db,
-    'SELECT id, last_seen_at FROM sandboxes WHERE id = ? AND seed_version = ?',
+    'SELECT id, last_seen_at, day_shift FROM sandboxes WHERE id = ? AND seed_version = ?',
     [sbx, SEED_VERSION],
   )
   if (!rows[0]) return null
   const lastSeenAt = new Date(rows[0].last_seen_at.replace(' ', 'T') + 'Z')
   if (Date.now() - lastSeenAt.getTime() > config.SANDBOX_TTL_HOURS * 3600e3) return null
-  return { id: rows[0].id, lastSeenAt }
+  return { id: rows[0].id, lastSeenAt, dayShift: rows[0].day_shift }
 }
 
 export async function touchSandbox(sbx: string) {

@@ -11,7 +11,7 @@ export interface ModalSpec {
   raw?: boolean
 }
 interface UiState {
-  toast: { id: number; msg: string } | null
+  toast: { id: number; msg: string; warn: boolean } | null
   snack: { id: number; msg: ReactNode; undo?: () => void } | null
   modal: (ModalSpec & { id: number }) | null
   drawer: { id: number; title: ReactNode; body: ReactNode } | null
@@ -34,10 +34,12 @@ export const useUi = () =>
   )
 
 let tt: ReturnType<typeof setTimeout>
+/** 要使用者補資料的提示用驚嘆號，其他是完成的打勾 */
+const ASK = /^(請|至少|還有|沒有|「|無法|檔案|欄位|一次最多|找不到)|不能|已經有了|重疊|重複/
 export function toast(msg: string) {
   clearTimeout(tt)
   const id = ++seq
-  set({ toast: { id, msg } })
+  set({ toast: { id, msg, warn: ASK.test(msg) } })
   tt = setTimeout(() => state.toast?.id === id && set({ toast: null }), 2800)
 }
 

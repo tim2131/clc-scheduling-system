@@ -38,15 +38,13 @@ function SlotCompareBody({ ids, d: day, h }: { ids: string[]; d: number; h: numb
               <h4>
                 <span className={'ccode ' + heat(c)}>{c.code}</span>
                 {c.name}
-                <span className="right small muted">{c.room}</span>
+                <span className="right small muted">{c.room || '未排教室'}</span>
               </h4>
               <div className="kv" style={{ fontSize: 14 }}>
                 <span>授課教師</span>
-                <div>{tc ? `${tc.name}（${tc.type}，時數 ${d.tHours(tc.id)}/${tc.base}）` : '待指派'}</div>
+                <div>{tc ? `${tc.name}（${tc.type}，時數 ${d.tHours(tc.id)}/${tc.base}）` : '未排教師'}</div>
                 <span>教室</span>
-                <div>
-                  {rm?.name}・容納 {rm?.cap} 人
-                </div>
+                <div>{rm ? `${rm.name}・容納 ${rm.cap} 人` : '未排教室'}</div>
                 <span>人數</span>
                 <div>
                   <div className="bar">
@@ -95,7 +93,7 @@ function SlotCompareBody({ ids, d: day, h }: { ids: string[]; d: number; h: numb
                 >
                   <Icon n="eye" /> 查看
                 </button>
-                {d.can('admin') && (
+                {d.can('admin') && !d.locked && (
                   <button
                     type="button"
                     className="btn xs"

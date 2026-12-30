@@ -49,8 +49,8 @@ export const SEASONS = [
   '2027冬季班',
   '2027春季班',
 ] as const
-/** 目前季別在 SEASONS 中的索引（2027冬季班） */
-export const CURRENT_SEASON_INDEX = 6
+/** 四季班一個年度的四季，依開課順序；冬季班跨年，前一年 12 月開課 */
+export const QUARTERS = ['冬', '春', '夏', '秋'] as const
 
 /** 編號時段：學生報名時選的上課時段，數字和班別代碼的第二碼相同（A1＝A 級第 1 時段） */
 export const SLOT_CODES: Record<string, string> = {

@@ -1,10 +1,8 @@
 // 課程名稱：排課與開課志願只能用清單裡的名稱；改名時，用到這個名稱的資料一起更新
-import { SUBJECT_KINDS, subjectKind, type CourseType, type Subject, type SubjectKind } from '@sched/shared'
+import { programOf, SUBJECT_KINDS, subjectKind, type CourseType, type Subject, type SubjectKind } from '@sched/shared'
 import { exec, q, type Db } from '../db/pool'
 import { badRequest } from '../lib/errors'
 import { loadSubjects, loadTeachers, loadTerms } from './repo'
-
-const isTour = (term: string) => term.includes('遊學團')
 
 /** 這幾門課的名稱都要在清單裡；編輯舊課程時，原本的名稱（可能已停用）可以沿用 */
 export async function assertCourseNames(
@@ -29,7 +27,8 @@ export async function assertWishNames(db: Db, sbx: string, rows: { id?: string; 
   const [subjects, teachers] = await Promise.all([loadSubjects(db, sbx), loadTeachers(db, sbx)])
   const ok = new Set(subjects.filter((s) => s.active && s.kind !== 'tour').map((s) => s.name))
   for (const r of rows) {
-    const had = teachers.find((t) => t.id === r.id)?.wishes ?? []
+    const t = teachers.find((x) => x.id === r.id)
+    const had = [...(t?.wishes ?? []), ...(t?.last?.wishes ?? [])]
     const bad = r.wishes?.find((w) => !ok.has(w) && !had.includes(w))
     if (bad) throw badRequest(`「${bad}」不在課程名稱清單裡，請重新選擇`)
   }
@@ -55,25 +54,34 @@ export async function usage(db: Db, sbx: string, s: Subject) {
 /** 改名：已經排好的課、老師的志願與授課紀錄一起換成新名稱 */
 export async function renameEverywhere(db: Db, sbx: string, s: Subject, name: string) {
   const ids = await usingCourses(db, sbx, s)
+  const terms = await loadTerms(db, sbx)
+  const isTour = (term: string) => programOf(terms, term) === 'tour'
   if (ids.length) await exec(db, 'UPDATE courses SET name = ? WHERE sandbox_id = ? AND id IN (?)', [name, sbx, ids])
   let teachers = 0
   for (const t of await loadTeachers(db, sbx)) {
     const inWish = s.kind !== 'tour' && !!t.wishes?.includes(s.name)
+    const inLast = s.kind !== 'tour' && !!t.last?.wishes.includes(s.name)
     const inHist = t.hist.some((h) => h[1] === s.name && isTour(h[0]) === (s.kind === 'tour'))
     // 「其他志願」剛好寫了新名稱：清單已經有了，拿掉避免重複
     const others = inWish ? t.others.filter((o) => o !== name) : t.others
-    if (!inWish && !inHist) continue
+    if (!inWish && !inHist && !inLast) continue
+    const last = inLast ? { ...t.last!, wishes: t.last!.wishes.map((w) => (w === s.name ? name : w)) } : t.last
     const wishes = inWish ? t.wishes!.map((w) => (w === s.name ? name : w)) : t.wishes
     const hist = t.hist.map((h) =>
       h[1] === s.name && isTour(h[0]) === (s.kind === 'tour') ? ([h[0], name, h[2]] as const) : h,
     )
-    await exec(db, 'UPDATE teachers SET wishes = ?, others = ?, history = ? WHERE sandbox_id = ? AND id = ?', [
-      wishes ? JSON.stringify(wishes) : null,
-      JSON.stringify(others),
-      JSON.stringify(hist),
-      sbx,
-      t.id,
-    ])
+    await exec(
+      db,
+      'UPDATE teachers SET wishes = ?, others = ?, history = ?, last_wishes = ? WHERE sandbox_id = ? AND id = ?',
+      [
+        wishes ? JSON.stringify(wishes) : null,
+        JSON.stringify(others),
+        JSON.stringify(hist),
+        last ? JSON.stringify(last) : null,
+        sbx,
+        t.id,
+      ],
+    )
     if (inWish) teachers++
   }
   return { courses: ids.length, teachers }

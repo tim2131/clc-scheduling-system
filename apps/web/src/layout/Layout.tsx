@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type MouseEvent as RMouse, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { conflictLabel, ROLES, timeLabel, type Me } from '@sched/shared'
-import { api } from '../lib/api'
+import { api, ApiError } from '../lib/api'
 import { slash } from '../lib/date'
 import { setLang, useLang } from '../i18n'
 import type { IconName } from '../lib/icons'
 import { useData, type Data } from '../state/data'
-import { useSession, useSetUser, useSignIn } from '../state/session'
+import { useLogout, useSession, useSetUser, useSignIn } from '../state/session'
 import { homeOf, NAVMAP, navGroups } from '../state/roles'
 import { setViewTerm } from '../state/view'
 import { Icon } from '../ui/Icon'
@@ -21,7 +21,8 @@ import { StudentInfoPop, typeLabel } from '../pages/common'
 import { Footer } from './Footer'
 import { LABEL } from './labels'
 import { Logo } from './Logo'
-import { ProgramBar } from './ProgramBar'
+import { forgetTerm, ProgramBar, RollNotice } from './ProgramBar'
+import { found } from '../lib/search'
 
 const roleText = (me: Pick<Me, 'roles'>) => me.roles.map((r) => ROLES[r]).join('、')
 
@@ -29,6 +30,12 @@ const roleText = (me: Pick<Me, 'roles'>) => me.roles.map((r) => ROLES[r]).join('
 function notices(d: Data): { title: string; sub: string; to?: string }[] {
   const out: { title: string; sub: string; to?: string }[] = []
   if (d.can('admin')) {
+    if (d.pwRequests.length)
+      out.push({
+        title: `${d.pwRequests.length} 個帳號申請重設密碼`,
+        sub: d.pwRequests.join('、'),
+        to: '/settings/acct',
+      })
     const reqs = d.requests.filter((r) => r.status === '待審核')
     if (reqs.length)
       out.push({
@@ -37,7 +44,13 @@ function notices(d: Data): { title: string; sub: string; to?: string }[] {
         to: '/students/requests',
       })
     const none = d.teachers.filter((x) => x.active && !x.wishes)
-    if (none.length)
+    if (d.wishState === '尚未設定')
+      out.push({
+        title: `${d.wishFor.id}的開課志願還沒開始收集`,
+        sub: '請到教師管理「志願序收集」設定期間',
+        to: '/teachers/wish',
+      })
+    else if (none.length)
       out.push({
         title: `${none.length} 位老師開課意願無回應`,
         sub: none.map((x) => x.name).join('、'),
@@ -51,7 +64,7 @@ function notices(d: Data): { title: string; sub: string; to?: string }[] {
         to: '/calendar',
       })
   }
-  if (d.can('admin', 'placer') && d.program !== 'tour') {
+  if (d.can('admin', 'placer') && d.program !== 'tour' && !d.locked) {
     const n = d.students.filter((s) => s.active && s.level === '—').length
     if (n)
       out.push({
@@ -64,10 +77,12 @@ function notices(d: Data): { title: string; sub: string; to?: string }[] {
     const me = d.tById(d.me.teacherId ?? '')
     if (me)
       out.push({
-        title: me.wishes ? '開課志願已送出' : '請填寫開課志願',
+        title: me.wishes ? '開課志願已送出' : d.collecting ? '請填寫開課志願' : '開課志願',
         sub: d.collecting
           ? `${slash(d.settings.wishEnd)} 截止${me.wishes ? '前都可以修改' : ''}`
-          : '志願收集已截止，如需修改請聯絡排課老師',
+          : d.wishState === '已截止'
+            ? '志願收集已截止，如需修改請聯絡排課老師'
+            : '志願收集還沒開始，開始後會通知你填寫',
         to: '/mywish',
       })
     const cf = d.conflicts.filter((x) => [x.a.teacher, x.b.teacher].includes(d.me.teacherId ?? '-'))
@@ -77,8 +92,10 @@ function notices(d: Data): { title: string; sub: string; to?: string }[] {
         sub: cf.map(conflictLabel).join('；'),
         to: '/mycourses',
       })
+    // 排課老師發來的提醒和通知：最新的排最前面，看過就不再列出
     const unread = d.notices.filter((n) => !n.read)
-    if (unread.length) out.push({ title: `${unread.length} 則未讀通知`, sub: unread[0]!.title, to: '/mine' })
+    out.unshift(...unread.slice(0, 3).map((n) => ({ title: n.title, sub: n.body, to: '/mine' })))
+    if (unread.length > 3) out.splice(3, 0, { title: `還有 ${unread.length - 3} 則未讀通知`, sub: '', to: '/mine' })
   }
   return out
 }
@@ -155,6 +172,7 @@ function useAccountActions() {
   const nav = useNavigate()
   const setUser = useSetUser()
   const signIn = useSignIn()
+  const signOut = useLogout()
   const session = useSession()
   const me = session.data?.user ?? null
   const demo = session.data?.demoAccounts ?? []
@@ -162,12 +180,14 @@ function useAccountActions() {
   const switchTo = async (username: string) => {
     const acc = demo.find((a) => a.username === username)
     if (!acc) return
+    if (!acc.password) return toast('這個示範帳號改過密碼，請登出後用新的密碼登入')
     try {
       const u = await signIn(acc.username, acc.password)
       nav(u.roles.includes('student') ? '/my' : homeOf(u))
       toast(`已切換為${acc.label}：${acc.name}`)
     } catch (e) {
-      toast(e instanceof Error ? e.message : '切換失敗')
+      if (e instanceof ApiError && e.status === 401) toast('這個示範帳號改過密碼，請登出後用新的密碼登入')
+      else toast(e instanceof Error ? e.message : '切換失敗')
     }
   }
   return {
@@ -189,14 +209,13 @@ function useAccountActions() {
         return toast(e instanceof Error ? e.message : '還原失敗')
       }
       setViewTerm('')
+      forgetTerm()
       setUser(null)
       nav('/login')
       toast('已還原示範資料')
     },
     async logout() {
-      await api.post('/auth/logout').catch(() => null)
-      setViewTerm('')
-      setUser(null)
+      await signOut()
       nav('/login')
       toast('已安全登出')
     },
@@ -312,11 +331,11 @@ export function StudentTools({ me }: { me: Me }) {
 /** 桌機頁首右側：搜尋、中英切換、通知、帳號 */
 function HeaderTools() {
   const d = useData()
-  const { dd, setDd, box } = useDropdown<'bell' | 'me'>()
+  const { dd, setDd, box } = useDropdown<'find' | 'bell' | 'me'>()
   const list = notices(d)
   return (
     <div className="hdtools" ref={box}>
-      <GlobalSearch id="gqH" cls="gsearch" onPick={() => setDd('')} />
+      <HeaderSearch open={dd === 'find'} onOpen={() => setDd('find')} onClose={() => setDd('')} />
       <LangSwitch className="lang" />
       <div className="hdwrap">
         <button
@@ -329,7 +348,7 @@ function HeaderTools() {
           <Icon n="bell" />
           {list.length > 0 && <span className="dot">{list.length}</span>}
         </button>
-        <div className={'dd' + (dd === 'bell' ? ' on' : '')}>
+        <div className={'dd ddbell' + (dd === 'bell' ? ' on' : '')}>
           <h5>{LABEL.notif}</h5>
           <Notifications list={list} onPick={() => setDd('')} />
         </div>
@@ -380,19 +399,72 @@ export function Header({
   )
 }
 
-function GlobalSearch({ onPick, id, cls }: { onPick: () => void; id: string; cls: string }) {
+/** 桌機頁首的搜尋：平常是放大鏡，點了才展開；點旁邊、按 × 或 Esc 收起 */
+function HeaderSearch({ open, onOpen, onClose }: { open: boolean; onOpen: () => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const byKey = useRef(false)
+  useEffect(() => {
+    // 用 × 或 Esc 收起時，焦點回到放大鏡
+    if (!open && byKey.current) btn.current?.focus()
+    byKey.current = false
+    if (!open) return
+    const off = (e: MouseEvent) => !box.current?.contains(e.target as Node) && onClose()
+    document.addEventListener('mousedown', off)
+    return () => document.removeEventListener('mousedown', off)
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const close = () => {
+    byKey.current = true
+    onClose()
+  }
+  return (
+    <div className="gsearch" ref={box}>
+      {open ? (
+        <GlobalSearch id="gqH" cls="gsf" onPick={onClose} onClose={close} />
+      ) : (
+        <button
+          type="button"
+          ref={btn}
+          className="tbtn"
+          id="gsBtn"
+          aria-label={LABEL.search}
+          title={LABEL.search}
+          aria-expanded={false}
+          onClick={onOpen}
+        >
+          <Icon n="search" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function GlobalSearch({
+  onPick,
+  id,
+  cls,
+  onClose,
+}: {
+  onPick: () => void
+  id: string
+  cls: string
+  /** 可以收起的搜尋框（桌機頁首）：打開時游標直接在裡面 */
+  onClose?: () => void
+}) {
   const d = useData()
   const [v, setV] = useState('')
   const [open, setOpen] = useState(false)
   const nav = useNavigate()
   const q = v.trim()
-  const lq = q.toLowerCase()
   const admin = d.can('admin')
   const mine = (id: string) => id === d.me.teacherId
   const res: { to: string; icon: IconName; label: string; sub: string; open?: () => void }[] = q
     ? [
         ...d.list
-          .filter((c) => (admin || (d.can('teacher') && mine(c.teacher))) && (c.name + c.code + c.room).includes(q))
+          .filter(
+            (c) =>
+              (admin || (d.can('teacher') && mine(c.teacher))) && found(q, c.name, c.code, c.room, c.name + c.code),
+          )
           .slice(0, 5)
           .map((c) => ({
             to: admin ? '/courses' : '/mycourses',
@@ -402,7 +474,7 @@ function GlobalSearch({ onPick, id, cls }: { onPick: () => void; id: string; cls
             open: () => openCourseView(c.id),
           })),
         ...(admin ? d.teachers : [])
-          .filter((x) => x.name.includes(q) || x.id.includes(q))
+          .filter((x) => found(q, x.name, x.id))
           .slice(0, 4)
           .map((x) => ({
             to: '/teachers',
@@ -412,11 +484,11 @@ function GlobalSearch({ onPick, id, cls }: { onPick: () => void; id: string; cls
             open: () => openTeacherEdit(x.id),
           })),
         ...(admin ? d.rooms : [])
-          .filter((x) => x.name.includes(q))
+          .filter((x) => found(q, x.name))
           .slice(0, 3)
           .map((x) => ({ to: '/rooms', icon: 'school' as const, label: x.name, sub: '容納 ' + x.cap + ' 人' })),
         ...(d.can('admin', 'placer') ? d.students : [])
-          .filter((x) => (x.zh + x.en + x.id).toLowerCase().includes(lq))
+          .filter((x) => found(q, x.zh, x.en, x.id))
           .slice(0, 5)
           .map((x) => ({
             to: admin ? '/students' : '/placement',
@@ -435,7 +507,13 @@ function GlobalSearch({ onPick, id, cls }: { onPick: () => void; id: string; cls
         placeholder={LABEL.search}
         autoComplete="off"
         value={v}
+        autoFocus={!!onClose}
         aria-label={LABEL.search}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || !onClose) return
+          e.stopPropagation()
+          onClose()
+        }}
         onChange={(e) => {
           setV(e.target.value)
           setOpen(true)
@@ -443,6 +521,11 @@ function GlobalSearch({ onPick, id, cls }: { onPick: () => void; id: string; cls
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
       />
+      {onClose && (
+        <button type="button" className="gsx" aria-label="關閉搜尋" onClick={onClose}>
+          ×
+        </button>
+      )}
       <div className={'gres' + (open && q ? ' on' : '')}>
         {res.length ? (
           res.map((r, i) => (
@@ -695,6 +778,7 @@ export function AppLayout({
         </main>
       </div>
       <Footer />
+      <RollNotice />
       <StudentInfoPop />
       <button
         type="button"

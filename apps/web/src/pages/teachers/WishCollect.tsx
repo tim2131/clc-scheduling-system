@@ -1,12 +1,13 @@
-// 志願序收集：截止日期、提醒未填寫的老師、看目前填寫狀況
+// 志願序收集：收集期間、提醒未填寫的老師、看目前填寫狀況
 import { useState } from 'react'
-import { type Settings } from '@sched/shared'
+import { addDays, type Settings, type Teacher, type WishStatus } from '@sched/shared'
 import { api } from '../../lib/api'
-import { slash, ymd } from '../../lib/date'
+import { slash } from '../../lib/date'
 import { run, useData, usePatch } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { FormBody } from '../../ui/FormBody'
 import { confirmBox, openModal, toast } from '../../ui/store'
+import { FieldError } from '../common'
 import { openTeacherEdit } from './TeacherEdit'
 import { openWishBatch, openWishSummary } from './WishTables'
 
@@ -16,27 +17,89 @@ export function useRemind() {
     const ok = await confirmBox({
       title: '提醒填寫志願',
       okText: '送出提醒',
-      msg: `會通知 ${ids.length} 位老師填寫志願：${ids.map(d.tName).join('、')}。`,
+      msg: `會發系統通知給 ${ids.length} 位老師：${ids.map(d.tName).join('、')}。老師登入後會在右上角的通知鈴鐺看到，不會寄 Email。`,
     })
     if (!ok) return
     const r = await run(api.post<{ count: number }>('/teachers/remind', { ids }))
-    if (r) toast(`已提醒 ${ids.map(d.tName).join('、')} 填寫志願（老師端會收到通知）`)
+    if (r) toast(`已發送系統通知給 ${ids.map(d.tName).join('、')}`)
   }
 }
 
-function EndForm({ end, onSave }: { end: string; onSave: (v: string) => Promise<boolean> }) {
-  const [v, setV] = useState(end)
+/** 收集期間；換季後第一次設定，會說明志願要重新確認 */
+function PeriodForm({ onSave }: { onSave: (v: { start: string; end: string }) => Promise<boolean> }) {
+  const d = useData()
+  const isNew = d.wishState === '尚未設定'
+  const [v, setV] = useState(() =>
+    isNew ? { start: d.today, end: addDays(d.today, 42) } : { start: d.settings.wishStart, end: d.settings.wishEnd },
+  )
+  const [err, setErr] = useState('')
+  const set = (p: Partial<typeof v>) => {
+    setV({ ...v, ...p })
+    setErr('')
+  }
+  const save = () => {
+    const e = !v.start
+      ? '請填開始日期'
+      : !v.end
+        ? '請填截止日期'
+        : v.end < v.start
+          ? '截止日期不能早於開始日期'
+          : v.end < d.today
+            ? '截止日期要在今天之後'
+            : ''
+    setErr(e)
+    return e ? false : onSave(v)
+  }
   return (
-    <FormBody disabled={!v} onSave={() => onSave(v)}>
-      <div className="fld">
-        <label htmlFor="wcEnd">截止日期：</label>
-        <input className="in" type="date" id="wcEnd" value={v} onChange={(e) => setV(e.target.value)} />
+    <FormBody onSave={save} saveText="儲存期間">
+      <div className="trf">
+        <div>
+          <span>收集季別</span>
+          <b>{d.wishFor.id}</b>
+        </div>
+        <div>
+          <label htmlFor="wcStart">開始日期</label>
+          <input
+            className="in"
+            type="date"
+            id="wcStart"
+            value={v.start}
+            onChange={(e) => set({ start: e.target.value })}
+          />
+        </div>
+        <div>
+          <label htmlFor="wcEnd">截止日期</label>
+          <input
+            className={'in' + (err ? ' bad' : '')}
+            type="date"
+            id="wcEnd"
+            value={v.end}
+            onChange={(e) => set({ end: e.target.value })}
+          />
+        </div>
       </div>
-      <p className="muted" style={{ marginBottom: 0 }}>
-        {v && v < ymd(new Date()) ? '這天已經過了，儲存後會停止收集。' : '到這天為止，老師都可以填寫和修改志願。'}
-      </p>
+      <FieldError msg={err} />
+      <div className="note blue" style={{ marginTop: 16 }}>
+        <Icon n="info" c="#4a5b66" />
+        <div>
+          老師只能在這段期間填寫、修改志願。截止日當天仍可以填寫。
+          {isNew && (
+            <>
+              <br />
+              儲存後，所有老師都要重新確認志願；上次填的內容會先帶入，老師確認後再送出。
+            </>
+          )}
+        </div>
+      </div>
     </FormBody>
   )
+}
+
+const HINT: Record<WishStatus, string> = {
+  收集中: '收集期間，老師可以在自己的帳號填寫、修改志願。截止後老師只能查看，管理者仍可代為編輯。',
+  尚未開始: '開始日當天起，老師就可以填寫志願。',
+  已截止: '目前老師只能查看自己的志願。重新開放後才能修改。',
+  尚未設定: '',
 }
 
 export function WishCollect() {
@@ -46,19 +109,23 @@ export function WishCollect() {
   const act = d.teachers.filter((x) => x.active)
   const none = act.filter((x) => !x.wishes)
   const done = act.length - none.length
-  const { wishEnd } = d.settings
+  const { wishStart: start, wishEnd: end } = d.settings
   const on = d.collecting
-  const save = async (end: string, open: boolean, msg: string) => {
-    const r = await run(api.patch<{ settings: Settings }>('/teachers/wish-collect', { end, open }))
+  const isNew = d.wishState === '尚未設定'
+  const save = async (v: { start: string; end: string }, open: boolean, msg: string) => {
+    const r = await run(
+      api.patch<{ settings: Settings; teachers: Teacher[] }>('/teachers/wish-collect', { ...v, open }),
+    )
     if (!r) return false
     patch.settings(r.settings)
+    patch.teachers(r.teachers)
     toast(msg)
     return true
   }
   const toggle = async () => {
     if (!on) {
-      if (wishEnd < ymd(new Date())) return toast('請先把截止日期改到今天之後')
-      return save(wishEnd, true, '志願收集已重新開放')
+      if (end < d.today) return toast('請先把截止日期改到今天之後')
+      return save({ start, end }, true, '志願收集已重新開放')
     }
     const ok = await confirmBox({
       title: '提前截止志願收集',
@@ -75,36 +142,45 @@ export function WishCollect() {
         </>
       ),
     })
-    if (ok) save(wishEnd, false, '志願收集已截止')
+    if (ok) save({ start, end }, false, '志願收集已截止')
   }
   return (
     <>
       <div className="wcol">
         <div className="wcs">
-          <b className="nw">{d.next?.id ?? '下一季'}志願</b>
-          <span className={'pill ' + (on ? 'p-ok' : 'p-draft')}>{on ? '收集中' : '已截止'}</span>
-          <span className="wce">
-            截止日期：<b className="nw">{slash(wishEnd)}</b>
+          <b className="nw">{d.wishFor.id}志願</b>
+          <span className={'pill ' + (on ? 'p-ok' : d.wishState === '已截止' ? 'p-draft' : 'p-amb')}>
+            {d.wishState}
           </span>
+          {!isNew && (
+            <span className="wce">
+              收集期間：
+              <b className="nw">
+                {slash(start)} – {slash(end)}
+              </b>
+            </span>
+          )}
           <button
             type="button"
-            className="btn sm ol2"
+            className={'btn sm ' + (isNew ? 'pri' : 'ol2')}
             onClick={() =>
               openModal({
-                title: '調整截止日期',
+                title: '設定志願收集期間',
                 cls: 'sm',
                 raw: true,
                 body: (
-                  <EndForm end={wishEnd} onSave={(v) => save(v, v >= ymd(new Date()), `已更新截止日期：${slash(v)}`)} />
+                  <PeriodForm onSave={(v) => save(v, true, `已更新收集期間：${slash(v.start)} – ${slash(v.end)}`)} />
                 ),
               })
             }
           >
-            <Icon n="pencil" /> 調整日期
+            <Icon n="calendar" /> 設定期間
           </button>
-          <button type="button" className={'btn sm ' + (on ? 'olo' : 'pri')} onClick={toggle}>
-            {on ? '提前截止' : '重新開放'}
-          </button>
+          {(on || d.wishState === '已截止') && (
+            <button type="button" className={'btn sm ' + (on ? 'olo' : 'pri')} onClick={toggle}>
+              {on ? '提前截止' : '重新開放'}
+            </button>
+          )}
         </div>
         <div className="wcp">
           <p>
@@ -118,15 +194,15 @@ export function WishCollect() {
         </div>
       </div>
       <p className="muted lvhint" style={{ margin: '14px 0' }}>
-        {on
-          ? '收集期間，老師可以在自己的帳號填寫、修改志願。截止後老師只能查看，管理者仍可代為編輯。'
-          : '目前老師只能查看自己的志願。重新開放後才能修改。'}
+        {isNew
+          ? `已經換季，請按「設定期間」開始收集${d.wishFor.id}的志願。下面是上一次收集的結果。`
+          : HINT[d.wishState]}
       </p>
       <div className="row" style={{ marginBottom: 16 }}>
         <button
           type="button"
           className="btn sm pri"
-          disabled={!none.length}
+          disabled={!none.length || !on}
           onClick={() => remind(none.map((x) => x.id))}
         >
           <Icon n="bell" /> 提醒未填寫（{none.length} 位）
@@ -179,7 +255,7 @@ export function WishCollect() {
                 <td>{x.wishes ? (x.wishAt ?? '管理者代填') : '—'}</td>
                 <td>
                   <div className="ops">
-                    {!x.wishes && (
+                    {!x.wishes && on && (
                       <button type="button" className="btn xs ed" onClick={() => remind([x.id])}>
                         <Icon n="bell" /> 提醒
                       </button>

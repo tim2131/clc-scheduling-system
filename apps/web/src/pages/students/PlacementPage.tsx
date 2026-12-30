@@ -5,6 +5,7 @@ import { useData } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { Check, hasLevel, LvChip, Options, Panel, SearchBox, sortStudents, TypeChip, usePager } from '../common'
 import { LEVEL_OPTIONS, openBatchLevel, openGradeEdit } from './levels'
+import { found } from '../../lib/search'
 
 const TABS = [
   ['wait', '待判定'],
@@ -21,14 +22,8 @@ export default function PlacementPage() {
   const wait = act.filter((s) => !hasLevel(s.level))
   const count = { wait: wait.length, done: act.length - wait.length, all: act.length }
   const base = tab === 'wait' ? wait : tab === 'done' ? act.filter((s) => hasLevel(s.level)) : act
-  const q = f.q.trim().toLowerCase()
   const list = sortStudents(
-    base.filter(
-      (s) =>
-        (!f.sug || s.sug === f.sug) &&
-        (!f.type || s.type === f.type) &&
-        (!q || (s.zh + s.en + s.id).toLowerCase().includes(q)),
-    ),
+    base.filter((s) => (!f.sug || s.sug === f.sug) && (!f.type || s.type === f.type) && found(f.q, s.zh, s.en, s.id)),
     d.settings,
   )
   const p = usePager(list, 12, [tab, f.sug, f.type, f.q, d.term].join())
@@ -42,7 +37,7 @@ export default function PlacementPage() {
       list.forEach((id) => (on ? n.add(id) : n.delete(id)))
       return n
     })
-  const filtered = !!(f.sug || f.type || q)
+  const filtered = !!(f.sug || f.type || f.q.trim())
   return (
     <Panel
       title={
@@ -93,26 +88,28 @@ export default function PlacementPage() {
           <SearchBox id="pfQ" value={f.q} onChange={(q) => setF({ ...f, q })} placeholder="請輸入姓名/學號搜尋" />
         </div>
       </div>
-      <div className="plact">
-        <Check
-          checked={ids.length > 0 && ids.every((i) => sel.has(i))}
-          onChange={(v) => toggle(ids, v)}
-          disabled={!ids.length}
-        >
-          本頁全選
-        </Check>
-        <span className="muted">已勾選 {picked.length} 位</span>
-        <button type="button" className="btn sm pri" onClick={() => openBatchLevel(picked, clear)}>
-          <Icon n="pencil" /> 批次判定級數
-        </button>
-      </div>
+      {!d.locked && (
+        <div className="plact">
+          <Check
+            checked={ids.length > 0 && ids.every((i) => sel.has(i))}
+            onChange={(v) => toggle(ids, v)}
+            disabled={!ids.length}
+          >
+            本頁全選
+          </Check>
+          <span className="muted">已勾選 {picked.length} 位</span>
+          <button type="button" className="btn sm pri" onClick={() => openBatchLevel(picked, clear)}>
+            <Icon n="pencil" /> 批次判定級數
+          </button>
+        </div>
+      )}
       {list.length ? (
         <>
           <div className="scroll">
             <table className="tbl pltb">
               <thead>
                 <tr>
-                  <th></th>
+                  {!d.locked && <th></th>}
                   <th>學生姓名</th>
                   <th>學號</th>
                   <th>國籍</th>
@@ -128,14 +125,16 @@ export default function PlacementPage() {
               <tbody>
                 {p.items.map((s) => (
                   <tr key={s.id} className={hasLevel(s.level) ? '' : 'wt'}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={sel.has(s.id)}
-                        aria-label={'勾選 ' + s.zh}
-                        onChange={(e) => toggle([s.id], e.target.checked)}
-                      />
-                    </td>
+                    {!d.locked && (
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={sel.has(s.id)}
+                          aria-label={'勾選 ' + s.zh}
+                          onChange={(e) => toggle([s.id], e.target.checked)}
+                        />
+                      </td>
+                    )}
                     <td>
                       <b>{s.zh}</b>
                       <small>{s.en}</small>
@@ -177,7 +176,8 @@ export default function PlacementPage() {
                           )
                         }
                       >
-                        <Icon n="pencil" /> {hasLevel(s.level) ? '重新判定' : '判定'}
+                        <Icon n={d.locked ? 'eye' : 'pencil'} />{' '}
+                        {d.locked ? '查看' : hasLevel(s.level) ? '修改級數' : '判定級數'}
                       </button>
                     </td>
                   </tr>

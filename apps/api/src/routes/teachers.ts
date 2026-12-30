@@ -1,19 +1,18 @@
-import { Router } from 'express'
+import { Router, type Request } from 'express'
 import {
-  followingTerm,
-  currentTerm,
   teacherPatchSchema,
   teacherRemindSchema,
   teacherSchema,
   wishBatchSchema,
   wishCollectSchema,
-  wishCollecting,
   wishSchema,
+  wishStatus,
+  wishTarget,
 } from '@sched/shared'
 import { exec, pool, q, tx } from '../db/pool'
 import { audit } from '../lib/audit'
 import { conflict, forbidden, notFound } from '../lib/errors'
-import { localNow } from '../lib/time'
+import { sandboxNow, sandboxToday } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
 import { notify } from '../services/notices'
@@ -31,6 +30,7 @@ const COLS: Record<string, [string, boolean]> = {
   wishes: ['wishes', true],
   others: ['others', true],
   wishAt: ['wish_at', false],
+  last: ['last_wishes', true],
   active: ['active', false],
 }
 const val = (k: string, v: unknown) =>
@@ -52,33 +52,58 @@ const one = async (sbx: string, id: string) =>
 
 export const teachersRouter = Router()
 
+/** 目前收集哪一季的志願、狀態與截止日 */
+async function collect(req: Request) {
+  const sbx = req.sandbox!
+  const [terms, settings] = [await loadTerms(pool, sbx.id), await loadSettings(pool, sbx.id)]
+  const today = sandboxToday(sbx)
+  const target = wishTarget(terms, today).id
+  return { target, status: wishStatus(settings, target, today), wishEnd: settings.wishEnd }
+}
+
 /** 老師送出自己的開課志願與可授課級數（收集期間才能修改） */
 teachersRouter.put('/me/wishes', requireRole('teacher'), async (req, res) => {
   const tid = req.user!.teacherId
   const sbx = req.sandbox!.id
   if (!tid) throw forbidden('此帳號未連結教師資料')
-  if (!wishCollecting(await loadSettings(pool, sbx), localNow().slice(0, 10)))
-    throw conflict('志願收集已截止，如需修改請聯絡排課老師')
+  const st = (await collect(req)).status
+  if (st !== '收集中')
+    throw conflict(st === '已截止' ? '志願收集已截止，如需修改請聯絡排課老師' : `志願收集${st}，開放後會通知你填寫`)
   const v = body(req, wishSchema)
   await assertWishNames(pool, sbx, [{ id: tid, wishes: v.wishes }])
-  await update(sbx, tid, { ...v, wishAt: localNow() })
+  await update(sbx, tid, { ...v, wishAt: sandboxNow(req.sandbox!), last: null })
   await audit(req, '更新', '個人開課志願與可授課級數')
   res.json({ teacher: await one(sbx, tid) })
 })
 
-/** 志願序收集：修改截止日、提前截止、重新開放 */
+/** 志願序收集：設定期間、提前截止、重新開放。換季後第一次設定，所有老師都要重新確認志願 */
 teachersRouter.patch('/teachers/wish-collect', requireRole('admin'), async (req, res) => {
   const v = body(req, wishCollectSchema)
   const sbx = req.sandbox!.id
-  if (v.open && v.end < localNow().slice(0, 10)) throw conflict('請先把截止日期改到今天之後')
-  await exec(pool, 'INSERT INTO settings (sandbox_id, k, v) VALUES ? ON DUPLICATE KEY UPDATE v = VALUES(v)', [
-    [
-      [sbx, 'wishEnd', JSON.stringify(v.end)],
-      [sbx, 'wishOpen', JSON.stringify(v.open)],
-    ],
-  ])
-  await audit(req, '系統設定', `志願收集${v.open ? `開放，截止日 ${v.end.replaceAll('-', '/')}` : '已截止'}`)
-  res.json({ settings: await loadSettings(pool, sbx) })
+  const { target, status } = await collect(req)
+  if (v.open && v.end < sandboxToday(req.sandbox!)) throw conflict('請先把截止日期改到今天之後')
+  const fresh = status === '尚未設定'
+  await tx(async (conn) => {
+    await exec(conn, 'INSERT INTO settings (sandbox_id, k, v) VALUES ? ON DUPLICATE KEY UPDATE v = VALUES(v)', [
+      Object.entries({ wishTerm: target, wishStart: v.start, wishEnd: v.end, wishOpen: v.open }).map(([k, x]) => [
+        sbx,
+        k,
+        JSON.stringify(x),
+      ]),
+    ])
+    if (fresh)
+      for (const t of await loadTeachers(conn, sbx)) {
+        if (!t.wishes) continue
+        await exec(
+          conn,
+          "UPDATE teachers SET last_wishes = ?, wishes = NULL, others = '[]', wish_at = NULL WHERE sandbox_id = ? AND id = ?",
+          [JSON.stringify({ wishes: t.wishes, others: t.others }), sbx, t.id],
+        )
+      }
+    const range = `${v.start.replaceAll('-', '/')} – ${v.end.replaceAll('-', '/')}`
+    await audit(req, '系統設定', v.open ? `${target}志願收集期間：${range}` : `${target}志願收集已截止`, conn)
+  })
+  res.json({ settings: await loadSettings(pool, sbx), teachers: await loadTeachers(pool, sbx) })
 })
 
 /** 志願序批次編輯：有改到的老師一次存；原本的送出時間保留 */
@@ -91,8 +116,15 @@ teachersRouter.put('/teachers/wishes', requireRole('admin'), async (req, res) =>
       const none = !r.wishes?.length && !r.others.length
       const u = await exec(
         conn,
-        'UPDATE teachers SET wishes = ?, others = ?, wish_at = IF(?, NULL, wish_at) WHERE sandbox_id = ? AND id = ?',
-        [none ? null : JSON.stringify(r.wishes ?? []), JSON.stringify(none ? [] : r.others), none ? 1 : 0, sbx, r.id],
+        'UPDATE teachers SET wishes = ?, others = ?, wish_at = IF(?, NULL, wish_at), last_wishes = IF(?, last_wishes, NULL) WHERE sandbox_id = ? AND id = ?',
+        [
+          none ? null : JSON.stringify(r.wishes ?? []),
+          JSON.stringify(none ? [] : r.others),
+          none ? 1 : 0,
+          none ? 1 : 0,
+          sbx,
+          r.id,
+        ],
       )
       if (!u.affectedRows) throw notFound(`找不到教師 ${r.id}`)
     }
@@ -110,17 +142,16 @@ teachersRouter.post('/teachers/remind', requireRole('admin'), async (req, res) =
     'SELECT id, name FROM teachers WHERE sandbox_id = ? AND id IN (?) AND active = 1',
     [sbx, ids],
   )
-  const terms = await loadTerms(pool, sbx)
-  const next = followingTerm(terms, currentTerm(terms).id)
-  const { wishEnd } = await loadSettings(pool, sbx)
+  const { target, status, wishEnd } = await collect(req)
+  if (status !== '收集中') throw conflict(`志願收集${status}，要在收集期間才能提醒`)
   await notify(
     pool,
-    sbx,
+    req.sandbox!,
     'teacher',
     list.map((t) => t.id),
     {
       kind: '提醒',
-      title: `請填寫${next?.id ?? '下一季'}開課志願`,
+      title: `請填寫${target}開課志願`,
       body: `請到「開課志願與可授課級數」選擇第一到第五志願的課程，並勾選可授課級數，${wishEnd.replaceAll('-', '/')} 截止。`,
       sender: req.user!.name,
     },
@@ -165,7 +196,7 @@ teachersRouter.patch('/teachers/:id', requireRole('admin'), async (req, res) => 
   const v = body(req, teacherPatchSchema)
   const sbx = req.sandbox!.id
   await assertWishNames(pool, sbx, [{ id, wishes: v.wishes }])
-  await update(sbx, id, v)
+  await update(sbx, id, v.wishes ? { ...v, last: null } : v)
   const t = await one(sbx, id)
   const what =
     v.active === false

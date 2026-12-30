@@ -12,6 +12,7 @@ import { FilterPanel } from '../courses/CoursesPage'
 import { openTeacherEdit } from './TeacherEdit'
 import { WishCollect } from './WishCollect'
 import { openWishBatch, openWishSummary } from './WishTables'
+import { found } from '../../lib/search'
 
 function ConflictBody({ id }: { id: string }) {
   const d = useData()
@@ -142,7 +143,7 @@ function TeacherList({ tabs }: { tabs: React.ReactNode }) {
               ? !x.active
               : x.active && d.tState(x).label === f.state) &&
           (f.resp === '全部' || (f.resp === '無回應' ? !x.wishes : !!x.wishes)) &&
-          (!q || x.name.includes(q)),
+          found(q, x.name),
       ),
     [d, f, q],
   )

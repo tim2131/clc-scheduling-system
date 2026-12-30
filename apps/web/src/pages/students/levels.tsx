@@ -5,8 +5,8 @@ import { api } from '../../lib/api'
 import { run, useData, usePatch, withTerm } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { FormBody, Picks } from '../../ui/FormBody'
-import { openModal, snack, toast } from '../../ui/store'
-import { FieldError, hasLevel, Options, typeLabel } from '../common'
+import { closeModal, openModal, snack, toast } from '../../ui/store'
+import { FieldError, hasLevel, Options, typeLabel, LvChip } from '../common'
 
 /** "sug" = 各自套用系統建議 */
 export type LevelPick = string | 'sug'
@@ -197,19 +197,10 @@ function GradeBody({ id, queue }: { id: string; queue: string[] }) {
   const at = queue.indexOf(id)
   const rest = [...queue.slice(at + 1), ...queue.slice(0, Math.max(at, 0))].filter((x) => !hasLevel(d.sById(x)?.level))
   const first = rest[0]
-  return (
-    <FormBody
-      saveText="儲存判定"
-      next={
-        first
-          ? { text: `儲存，判定下一位（還有 ${rest.length} 位）`, go: () => openGradeEdit(first, queue) }
-          : undefined
-      }
-      onSave={() => {
-        if (v === s.level) return toast('級數沒有變更')
-        return f.save()
-      }}
-    >
+  /** 已結束的季別：只看成績和判定結果 */
+  const locked = d.locked
+  const info = (
+    <>
       <div className="gst">
         <b>
           {s.zh}（{s.en}）
@@ -244,6 +235,46 @@ function GradeBody({ id, queue }: { id: string; queue: string[] }) {
           <span className="chip amb">{n[0]}</span> {n[1]}
         </p>
       ))}
+    </>
+  )
+  const by = s.judgeBy && (
+    <p className="muted small" style={{ margin: '12px 0 0' }}>
+      {locked ? '判定紀錄' : '上次判定'}：{s.judgeBy}
+      {s.judgeAt && `・${s.judgeAt}`}
+    </p>
+  )
+  if (locked)
+    return (
+      <>
+        <div className="mb">
+          {info}
+          <h3>分班小組判定級數</h3>
+          <p style={{ margin: 0 }}>
+            <LvChip l={s.level} />
+          </p>
+          {by}
+        </div>
+        <div className="mf">
+          <button type="button" className="btn big grey" onClick={closeModal}>
+            <Icon n="undo" /> 返回
+          </button>
+        </div>
+      </>
+    )
+  return (
+    <FormBody
+      saveText="儲存判定"
+      next={
+        first
+          ? { text: `儲存，判定下一位（還有 ${rest.length} 位）`, go: () => openGradeEdit(first, queue) }
+          : undefined
+      }
+      onSave={() => {
+        if (v === s.level) return toast('級數沒有變更')
+        return f.save()
+      }}
+    >
+      {info}
       <h3>分班小組判定級數</h3>
       <Picks
         label="分班小組判定級數"
@@ -252,12 +283,7 @@ function GradeBody({ id, queue }: { id: string; queue: string[] }) {
         items={LEVEL_OPTIONS.map(([k, l]) => [k, l, k === s.sug ? '系統建議' : undefined] as const)}
       />
       {f.notes}
-      {s.judgeBy && (
-        <p className="muted small" style={{ margin: '12px 0 0' }}>
-          上次判定：{s.judgeBy}
-          {s.judgeAt && `・${s.judgeAt}`}
-        </p>
-      )}
+      {by}
     </FormBody>
   )
 }

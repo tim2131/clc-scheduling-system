@@ -8,7 +8,9 @@ import { Panel } from '../common'
 export default function MyCoursesPage() {
   const d = useData()
   const me = d.tById(d.me.teacherId ?? '')
-  const list = d.list.filter((c) => c.teacher === me?.id).sort((a, b) => a.start - b.start || a.days[0]! - b.days[0]!)
+  const list = d.list
+    .filter((c) => c.teacher === me?.id && c.status === '正常')
+    .sort((a, b) => a.start - b.start || a.days[0]! - b.days[0]!)
   const hours = list.reduce((a, c) => a + weeklyHours(c), 0)
   if (!me)
     return (

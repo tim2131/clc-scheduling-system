@@ -74,19 +74,48 @@ fieldset.plain {
 fieldset.plain > legend {
   padding: 0;
 }
-.temppw {
-  margin: 18px 0;
+.pwr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.pwr b {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
   font:
-    600 20px ui-monospace,
+    700 20px/1.4 ui-monospace,
     SFMono-Regular,
     Consolas,
     monospace;
-  text-align: center;
+  letter-spacing: 0.06em;
   overflow-wrap: anywhere;
 }
+.nodo {
+  margin: 0;
+  padding: 6px 0;
+}
+/* 小視窗裡的表單：一欄一列，提示字才放得下 */
+.grid2.one {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* 通知：標題一行、說明在下面 */
 a.nt {
   color: inherit;
   text-decoration: none;
+}
+.top .dd a.nt,
+.nt small {
+  display: block;
+}
+.nt small {
+  margin-top: 2px;
+  line-height: 1.5;
+}
+.top .dd.ddbell {
+  width: 360px;
 }
 /* 平板：教師課表直接排滿寬度（不用左右滑） */
 @media (min-width: 761px) and (max-width: 1099px) {
@@ -147,6 +176,15 @@ a.nt {
     flex-wrap: nowrap;
     overflow: auto hidden;
     scrollbar-width: none;
+  }
+  .tabs[data-more='right'] {
+    mask-image: linear-gradient(to left, transparent, #000 44px);
+  }
+  .tabs[data-more='left'] {
+    mask-image: linear-gradient(to right, transparent, #000 44px);
+  }
+  .tabs[data-more='both'] {
+    mask-image: linear-gradient(to right, transparent, #000 44px calc(100% - 44px), transparent);
   }
   .tabs::-webkit-scrollbar {
     display: none;
@@ -1219,5 +1257,326 @@ html:lang(en) .gev.par .rz::after {
 @media (max-width: 350px) {
   html:lang(en) .np-search input::placeholder {
     font-size: 12.5px;
+  }
+}
+
+/* ---------- 年度與季別（系統設定 › 季別行事曆） ---------- */
+.seatop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.seatop .fld {
+  margin: 0;
+  min-width: 240px;
+}
+.seabt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.seasim {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  margin-top: 18px;
+  padding: 14px 18px;
+  border: 1px dashed var(--line2);
+  border-radius: 10px;
+  background: var(--slate-t);
+}
+.seasim > span {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.seasim .btn,
+.simq .btn {
+  min-width: 0;
+}
+.seasim small {
+  flex: 1 1 260px;
+}
+.simq {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.trf label {
+  color: var(--mut);
+}
+.yr1 .fld {
+  max-width: 360px;
+}
+.yr1 p {
+  margin: 10px 0 16px;
+}
+/* 新增年度：每一季一列，手機改成一張張卡片 */
+.yrt {
+  border-top: 1px solid var(--line);
+}
+.yrt > div {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 84px;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.yrt > .yrh {
+  color: var(--mut);
+  font-size: 15px;
+  padding: 8px 0;
+}
+.yrt > .yrh span:first-child {
+  display: none;
+}
+.yrt label {
+  margin: 0;
+  min-width: 0;
+}
+.yrn {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+}
+.yrn input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--teal);
+}
+.yrt .in {
+  width: 100%;
+  min-width: 0;
+}
+.yrt > .off label:not(.yrn) {
+  opacity: 0.45;
+}
+/* 遊學團的團別 */
+.tog {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.tor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 104px;
+  gap: 10px;
+  align-items: center;
+}
+.tnote {
+  margin: 0 0 18px;
+}
+/* 草稿 */
+.bbtns .bdn {
+  flex: 1 1 100%;
+  margin: 0;
+  text-align: center;
+  color: var(--mut);
+  line-height: 1.6;
+}
+.gev.dr {
+  border-style: dashed;
+  background-image: repeating-linear-gradient(135deg, transparent 0 7px, rgb(255 255 255 / 45%) 7px 9px);
+}
+.pb-draft {
+  width: 100%;
+  margin: 14px 0 0;
+}
+fieldset.sed {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .seatop .fld,
+  .seabt {
+    flex: 1 1 100%;
+  }
+  .seabt .btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 12px;
+    white-space: nowrap;
+  }
+  .yrt {
+    border: 0;
+    display: grid;
+    gap: 12px;
+  }
+  .yrt > .yrh {
+    display: none;
+  }
+  .yrt > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    border: 1px solid var(--line2);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .yrt label[data-l] {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+  }
+  .yrt label[data-l]::before {
+    content: attr(data-l);
+    color: var(--mut);
+  }
+  .tor {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tor > .in:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .tor:not(:has(.tox > *)) > .in:first-child {
+    grid-column: 1 / -1;
+  }
+  .bbtns {
+    gap: 12px;
+  }
+}
+/* 季別名稱加上「（下一季）」比較長：課程篩選的這一格寬一點 */
+@media (min-width: 1100px) {
+  .grid4:has(#cfTerm) {
+    grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr));
+  }
+}
+#cfTerm {
+  padding-right: 34px;
+}
+
+/* 窄一點的桌機：新增課程名稱只留 ＋，課程名稱才看得完整 */
+@media (min-width: 1100px) and (max-width: 1360px) {
+  .nmadd .btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .nmadd .btn {
+    min-width: 0;
+    padding: 0 14px;
+  }
+}
+
+/* 平板月曆：一格只放得下時間和班別，課名點進去看 */
+@media (min-width: 761px) and (max-width: 1099px) {
+  .gmx > span {
+    display: none;
+  }
+}
+
+/* ---------- 停課日 ---------- */
+.gcol.stop,
+.gmd.stop {
+  background: repeating-linear-gradient(135deg, var(--stop-a) 0 8px, var(--stop-b) 8px 16px);
+}
+.gcol.stop .glunch {
+  visibility: hidden;
+}
+.gstop,
+.gmst {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--stop-ink);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.gstop {
+  position: absolute;
+  inset: 50% 0 auto;
+  align-items: center;
+  padding: 10px 6px;
+  text-align: center;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.gmst {
+  align-items: flex-start;
+  min-width: 0;
+}
+.gstop b,
+.gmst b,
+.stopt {
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--stop-tag);
+  color: var(--c-white);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+html.dz .gstop,
+html.dz .gstop b,
+html.dz .gmst {
+  font-size: 15px;
+}
+html.dz .gmst b {
+  font-size: 14px;
+}
+.offs {
+  margin-top: 30px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.offhd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.offhd h3 {
+  margin: 0 0 4px;
+}
+.offhd p {
+  margin: 0;
+}
+.offhd > div {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.offnt {
+  margin: 12px 0 0;
+}
+/* 學生課表下方：這一季哪幾天停課 */
+.offline-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+  margin: 14px 0 0;
+}
+@media (max-width: 760px) {
+  /* 月曆格子窄：只留「停課」，原因點進當天看 */
+  .gmst {
+    align-items: center;
+    text-align: center;
+  }
+  .gmst b {
+    max-width: 100%;
+    padding: 2px 3px;
+    border-radius: 6px;
+    font-size: 10px;
+    line-height: 1.15;
+    white-space: normal;
+  }
+  .gmst span {
+    display: none;
+  }
+  .offhd .btn {
+    flex: 1 1 100%;
   }
 }

@@ -3,6 +3,7 @@ import { changePasswordSchema, PASSWORD_RULE, profileSchema, ROLES, type Me } fr
 import { api } from '../../lib/api'
 import { setLang, useLang } from '../../i18n'
 import { Icon } from '../../ui/Icon'
+import { useDemoPasswordChanged } from '../../state/session'
 import { closeModal, openModal, toast } from '../../ui/store'
 import { FieldError } from '../common'
 
@@ -102,6 +103,7 @@ export function PasswordForm({
   const [v, setV] = useState({ current: presetCurrent ?? '', next: '', confirm: '' })
   const [err, setErr] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const changed = useDemoPasswordChanged()
   const submit = async () => {
     const r = changePasswordSchema.safeParse(v)
     if (!r.success) {
@@ -113,6 +115,7 @@ export function PasswordForm({
     setBusy(true)
     try {
       const res = await api.post<{ user: Me }>('/auth/password', v)
+      changed(res.user.username)
       onDone(res.user)
     } catch (e) {
       const ae = e as { details?: Record<string, string>; message: string }
@@ -147,10 +150,10 @@ export function PasswordForm({
         {force && (
           <div className="note" style={{ marginBottom: 14 }}>
             <Icon n="lock" c="#b7770f" />
-            <div>為了帳號安全，首次登入必須先變更密碼才能使用系統。</div>
+            <div>首次登入或密碼重設後，要先改成自己的新密碼，才能使用系統。</div>
           </div>
         )}
-        <div className="grid2">
+        <div className="grid2 one">
           {!presetCurrent && field('current', '目前密碼')}
           {field('next', '新密碼', '至少 12 碼，含英數與符號')}
           {field('confirm', '確認新密碼')}

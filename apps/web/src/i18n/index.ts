@@ -6,10 +6,16 @@ let lang: Lang = 'zh'
 let translator: ((s: string) => string | null) | null = null
 const subs = new Set<() => void>()
 
-/** 管理者維護的課程名稱：英文名稱存在資料庫，不在 en.json */
+type Named = { name: string; en: string }
+/** 管理者自己取的名稱（課程名稱、遊學團梯次與團別、停課原因）：英文名稱存在資料庫，不在 en.json */
 export let names: Record<string, string> = {}
-export function setNames(list: readonly { name: string; en: string }[]) {
-  names = Object.fromEntries(list.filter((x) => x.en).map((x) => [x.name, x.en]))
+export function setNames(
+  subjects: readonly Named[],
+  terms: readonly { id: string; en: string; groups: Named[] }[] = [],
+  holidays: readonly Named[] = [],
+) {
+  const all = [...subjects, ...holidays, ...terms.flatMap((t) => [{ name: t.id, en: t.en }, ...t.groups])]
+  names = Object.fromEntries(all.filter((x) => x.en).map((x) => [x.name, x.en]))
 }
 
 /** 目前語言的文字；用在 JSX 以外的地方（匯出 Excel、分頁標題…），JSX 裡不用呼叫 */

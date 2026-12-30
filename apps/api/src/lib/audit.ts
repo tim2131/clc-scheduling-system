@@ -2,13 +2,13 @@
 import type { Request } from 'express'
 import { exec, pool, type Db } from '../db/pool'
 import { clientIp, maskIp } from './ip'
-import { localNow } from './time'
+import { sandboxNow } from './time'
 
 export async function audit(req: Request, action: string, detail: string, db: Db = pool) {
   const user = req.user?.name ?? '訪客'
   await exec(db, 'INSERT INTO logs (sandbox_id, at, user_name, action, detail, ip) VALUES (?, ?, ?, ?, ?, ?)', [
     req.sandbox!.id,
-    localNow(),
+    sandboxNow(req.sandbox!),
     user.slice(0, 16),
     action.slice(0, 16),
     detail.slice(0, 255),

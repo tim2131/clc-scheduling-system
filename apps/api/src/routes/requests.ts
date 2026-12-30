@@ -13,10 +13,10 @@ import {
 import { exec, pool, q, tx } from '../db/pool'
 import { audit } from '../lib/audit'
 import { badRequest, conflict, notFound } from '../lib/errors'
-import { localNow } from '../lib/time'
+import { sandboxNow } from '../lib/time'
 import { requireRole } from '../middleware/auth'
 import { body } from '../middleware/validate'
-import { loadCourses, loadStudent, loadStudents, pickTerm } from '../services/repo'
+import { loadCourses, loadStudent, loadStudents, pickOpenTerm, pickTerm } from '../services/repo'
 import { notify } from '../services/notices'
 import { loadRequests } from '../services/requests'
 
@@ -34,7 +34,7 @@ requestsRouter.post('/:rid/decide', async (req, res) => {
     if (r.status !== '待審核') throw conflict('這筆申請已經審核過了')
     const want = r.want_code as string
     const label = `${slotTag(want)} ${SLOT_CODES[want] ?? ''}`
-    const term = (await pickTerm(conn, sbx, r.term_id)).id
+    const term = (await pickOpenTerm(conn, req.sandbox!, r.term_id)).id
     let moved = ''
     if (v.approve) {
       // 有同級、同時段、還有名額的班就直接轉班；沒有的話先標記必排，排課時再安排
@@ -85,11 +85,11 @@ requestsRouter.post('/:rid/decide', async (req, res) => {
     await exec(conn, 'UPDATE student_requests SET status = ?, reply = ?, decided_at = ?, decided_by = ? WHERE id = ?', [
       v.approve ? '已同意' : '未同意',
       reply,
-      localNow(),
+      sandboxNow(req.sandbox!),
       req.user!.name.slice(0, 16),
       rid,
     ])
-    await notify(conn, sbx, 'student', [r.student_id as string], {
+    await notify(conn, req.sandbox!, 'student', [r.student_id as string], {
       kind: '申請',
       title: `調整時段申請${v.approve ? '已同意' : '未同意'}：${label}`,
       body: reply,
@@ -102,7 +102,7 @@ requestsRouter.post('/:rid/decide', async (req, res) => {
       conn,
     )
   })
-  const term = (await pickTerm(pool, sbx, req.query.term)).id
+  const term = (await pickTerm(pool, req.sandbox!, req.query.term)).id
   const [requests, students, courses] = await Promise.all([
     loadRequests(pool, sbx),
     loadStudents(pool, sbx, term),

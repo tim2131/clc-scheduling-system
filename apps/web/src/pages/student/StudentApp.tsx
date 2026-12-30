@@ -4,9 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   courseTime,
+  datesIn,
   DAYS,
   hs,
   levelName,
+  offShort,
   slotCodesOf,
   slotLabel,
   STUDENT_TYPES,
@@ -18,7 +20,8 @@ import {
   type StudentRequest,
 } from '@sched/shared'
 import { api } from '../../lib/api'
-import { greet, slash } from '../../lib/date'
+import { setNames } from '../../i18n'
+import { greet, parseYmd, slash } from '../../lib/date'
 import { Header, MenuPanel, Side, StudentTools, useMenu } from '../../layout/Layout'
 import { Footer } from '../../layout/Footer'
 import { homeQuery } from '../../state/queries'
@@ -133,6 +136,10 @@ function HomePage({ h }: { h: StudentHome }) {
   const p = h.term.program
   const hours = h.courses.reduce((n, c) => n + weeklyHours(c), 0)
   const last = h.requests[0]
+  /** 這一季會影響到我的停課日 */
+  const off = h.holidays.filter((o) =>
+    datesIn(o).some((day) => h.courses.some((c) => c.days.includes(((parseYmd(day).getDay() + 6) % 7) + 1))),
+  )
   return (
     <>
       <div className="ph">
@@ -141,6 +148,16 @@ function HomePage({ h }: { h: StudentHome }) {
           {h.term.id}・{slash(h.term.start)}–{slash(h.term.end)}
         </span>
       </div>
+      {h.ended && (
+        <div className="note" style={{ marginBottom: 18 }} id="termEnded">
+          <Icon n="info" c="#28737d" />
+          <div>
+            <b>{h.term.id}已結束</b>
+            <br />
+            下一季的分班結果公布後，新的課表會顯示在這裡。
+          </div>
+        </div>
+      )}
       <div className="kpi">
         <div>
           <span>分班級數</span>
@@ -156,7 +173,7 @@ function HomePage({ h }: { h: StudentHome }) {
           </small>
         </div>
         <div>
-          <span>本季課程</span>
+          <span>{h.ended ? '上一季課程' : '本季課程'}</span>
           <b>{h.courses.length}</b>
           <small>每週 {hours} 小時</small>
         </div>
@@ -200,11 +217,21 @@ function HomePage({ h }: { h: StudentHome }) {
       <NoticeList list={h.notices} onSeen={seen} />
       <div className="panel">
         <h2>
-          [本季課表] <span className="sub">每週固定上課時間</span>
+          [{h.ended ? '上一季課表' : '本季課表'}] <span className="sub">每週固定上課時間</span>
         </h2>
         {h.courses.length ? (
           <>
             <WeekTable courses={h.courses} />
+            {off.length > 0 && (
+              <p className="offline-days">
+                <span className="stopt">停課</span>
+                {off.map((o) => (
+                  <span key={o.id} className="nw">
+                    {offShort(o)} {o.name}
+                  </span>
+                ))}
+              </p>
+            )}
             <div className="stu-list">
               {h.courses.map((c) => (
                 <div key={c.id} className="stu-card">
@@ -262,12 +289,14 @@ function HomePage({ h }: { h: StudentHome }) {
             )}
           </div>
         </div>
-        <div className="row" style={{ marginTop: 14, justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-          <span className="small muted">時段不方便嗎？提出申請後由承辦人員審核，審核結果會通知你。</span>
-          <Link className="btn pri" to="/my/requests" id="goReq">
-            <Icon n="swap" /> 申請調整時段
-          </Link>
-        </div>
+        {!h.ended && (
+          <div className="row" style={{ marginTop: 14, justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <span className="small muted">時段不方便嗎？提出申請後由承辦人員審核，審核結果會通知你。</span>
+            <Link className="btn pri" to="/my/requests" id="goReq">
+              <Icon n="swap" /> 申請調整時段
+            </Link>
+          </div>
+        )}
       </div>
     </>
   )
@@ -327,7 +356,12 @@ function RequestsPage({ h }: { h: StudentHome }) {
             <b>{h.courses.map((c) => c.code).join('、') || '尚未排定'}</b>
           </div>
         </div>
-        {pending ? (
+        {h.ended ? (
+          <div className="note">
+            <Icon n="info" c="#28737d" />
+            <div>{h.term.id}已結束，不能再申請調整。下一季的分班結果公布後就可以申請。</div>
+          </div>
+        ) : pending ? (
           <div className="note" id="reqLocked">
             <Icon n="clockFill" c="#28737d" />
             <div>
@@ -456,6 +490,7 @@ function StudentLayout({ me, dot, children }: { me: Me; dot: boolean; children: 
 
 export default function StudentApp({ me }: { me: Me }) {
   const q = useHome()
+  if (q.data) setNames(q.data.subjects, [q.data.term], q.data.holidays)
   let body: ReactNode
   if (q.isError) body = <Loading text={q.error instanceof Error ? q.error.message : '資料載入失敗，請重新整理頁面'} />
   else if (!q.data) body = <Loading />

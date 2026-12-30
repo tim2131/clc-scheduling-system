@@ -13,7 +13,7 @@ import {
   STUDENT_SORTS,
   SUBJECT_KIND_KEYS,
 } from './constants'
-import { wishError } from './rules'
+import { datesError, daysBetween, draftMissing, wishError } from './rules'
 
 const id = (max = 16) =>
   z
@@ -69,8 +69,9 @@ const courseFields = {
   days,
   start: z.number().int().min(8).max(17),
   dur: z.number().int().min(1).max(4),
-  teacher: id(8),
-  room: id(16),
+  /** 空字串 = 還沒排，只有草稿可以 */
+  teacher: z.union([id(8), z.literal('')]),
+  room: z.union([id(16), z.literal('')]),
   cap: z.number().int().min(1).max(60),
   students: z.array(id(12)).max(60),
   repeat,
@@ -83,9 +84,11 @@ const END_MSG = { message: '課程結束時間不可超過 18:00', path: ['dur']
 export const courseCreateSchema = z
   .object({ term: termId, type: z.enum(['小班', '選修']), ...courseFields })
   .refine(endsInDay, END_MSG)
-  .refine((v) => v.type === '選修' || v.students.length > 0, {
-    message: '小班課程需要排入學生才能儲存，只有選修課可以不排學生',
-    path: ['students'],
+  .superRefine((v, ctx) => {
+    if (v.status === '草稿') return
+    const miss = draftMissing(v)
+    if (miss.length)
+      ctx.addIssue({ code: 'custom', path: ['status'], message: `還沒排${miss.join('、')}，可以先存成草稿` })
   })
   .refine((v) => v.type === '選修' || v.level !== '—', { message: '請選擇級數', path: ['level'] })
 
@@ -168,7 +171,10 @@ export const wishSchema = z.object({ wishes: wishList, others: otherList, lv: le
   const message = wishError(v.wishes, v.others, v.lv, true)
   if (message) ctx.addIssue({ code: 'custom', path: [message.includes('級數') ? 'lv' : 'wishes'], message })
 })
-export const wishCollectSchema = z.object({ end: ymd, open: z.boolean() })
+/** 設定志願收集期間；截止、重新開放只改 open */
+export const wishCollectSchema = z
+  .object({ start: ymd, end: ymd, open: z.boolean() })
+  .refine((v) => v.end >= v.start, { message: '截止日期不能早於開始日期', path: ['end'] })
 
 const slotPrefs = z
   .array(z.enum(SLOT_KEYS))
@@ -326,17 +332,55 @@ export const settingsPatchSchema = z
   })
   .partial()
 
-/** 季別行事曆 */
-export const termsPatchSchema = z.object({
+/* ---------- 季別行事曆 ---------- */
+const termDates = { start: ymd, end: ymd, weeks: z.number().int().min(1, '週數要大於 0').max(20) }
+const checkDates = (v: { start: string; end: string; weeks: number }, ctx: z.RefinementCtx) => {
+  const message = datesError(v)
+  if (message) ctx.addIssue({ code: 'custom', path: ['end'], message })
+}
+/** 新增年度：勾選的季別與日期（重疊、順序由共用規則檢查） */
+export const yearSchema = z.object({
+  year: z.number().int().min(2020).max(2099),
   terms: z
-    .array(
-      z
-        .object({ id: termId, start: ymd, end: ymd, weeks: z.number().int().min(1, '週數要大於 0').max(20) })
-        .refine((v) => v.end > v.start, { message: '結束日要晚於開課日', path: ['end'] }),
-    )
-    .min(1)
-    .max(30),
+    .array(z.object({ id: termId, ...termDates }).superRefine(checkDates))
+    .min(1, '請至少勾選一個季別')
+    .max(6),
 })
+/** 遊學團的一個梯次；groups 的 old 是改名前的團名，新的團沒有 */
+export const tourSchema = z
+  .object({
+    name: z.string().trim().min(1, '請輸入梯次名稱').max(24, '梯次名稱最多 24 個字'),
+    en: text(60),
+    ...termDates,
+    groups: z
+      .array(
+        z.object({
+          name: z.string().trim().min(1, '團別名稱不能空白').max(16, '團別名稱最多 16 個字'),
+          en: text(60),
+          old: text(16).optional(),
+        }),
+      )
+      .min(1, '請至少輸入一個團別')
+      .max(20)
+      .refine((l) => new Set(l.map((g) => g.name)).size === l.length, '團別名稱重複，請修改'),
+  })
+  .superRefine(checkDates)
+export const termPatchSchema = z.object(termDates).superRefine(checkDates)
+/** 示範環境的模擬日期；null = 回到實際日期 */
+export const clockSchema = z.object({ date: ymd.nullable() })
+
+/** 停課日：只停一天時，結束日和開始日相同 */
+export const holidaySchema = z
+  .object({
+    start: z.iso.date('請填開始日期'),
+    end: z.iso.date('請填結束日期'),
+    name: z.string().trim().min(1, '請輸入停課原因').max(20, '停課原因最多 20 個字'),
+    en: text(60),
+    /** 通知當天有課的老師 */
+    notify: z.boolean(),
+  })
+  .refine((v) => v.end >= v.start, { message: '結束日期不能早於開始日期', path: ['end'] })
+  .refine((v) => v.end < v.start || daysBetween(v.start, v.end) < 60, { message: '一次最多設定 60 天', path: ['end'] })
 
 export const ignoreSchema = z.object({
   items: z
@@ -348,6 +392,9 @@ export const ignoreSchema = z.object({
 export const restoreSchema = z.object({ keys: z.array(z.string().max(191)).max(300).optional() })
 
 export const nextTermPublishSchema = z.object({
+  /** 來源季別、目標季別 */
+  from: termId,
+  to: termId,
   scope: z.enum(['structure', 'teacher', 'students']),
   /** 第 3 步手動調整的教師／教室：{ 來源課程 id: {teacher, room} } */
   overrides: z.record(z.string().max(8), z.object({ teacher: id(8).optional(), room: id(16).optional() })).default({}),
@@ -371,6 +418,7 @@ export type SubjectInput = z.infer<typeof subjectSchema>
 export type SubjectPatch = z.infer<typeof subjectPatchSchema>
 export type RoomInput = z.infer<typeof roomSchema>
 export type RoomPatch = z.infer<typeof roomPatchSchema>
+export type TourInput = z.input<typeof tourSchema>
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>
 
 // ── 學生端：調整時段申請 ──

@@ -32,7 +32,8 @@ export function QuickView({
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' })
   const rm = d.rById(c.room)
-  const admin = d.can('admin')
+  /** 已結束的季別只能查看 */
+  const admin = d.can('admin') && !d.locked
   const same = list.filter((x) => x.days.includes(day) && x.start < c.start + c.dur && c.start < x.start + x.dur)
 
   useLayoutEffect(() => {
@@ -91,6 +92,7 @@ export function QuickView({
           <div>
             <h4>
               {c.code} {c.name}
+              {c.status === '草稿' && <span className="pill p-draft">草稿</span>}
             </h4>
             <p>
               {daysName(c.days)}・{timeRange(c)}（{slotTag(String(c.slot))}）
@@ -99,10 +101,11 @@ export function QuickView({
             </p>
           </div>
           <Icon n="user" c="#4a5b66" />
-          <div>{c.teacher ? d.tName(c.teacher) + ' 老師' : '待指派教師'}</div>
+          <div>{c.teacher ? d.tName(c.teacher) + ' 老師' : '未排教師'}</div>
           <Icon n="school" c="#4a5b66" />
           <div>
-            {d.rName(c.room)}・容納 {rm?.cap} 人{d.isConf(c) && <span className="chip red">衝堂</span>}
+            {rm ? `${rm.name}・容納 ${rm.cap} 人` : '未排教室'}
+            {d.isConf(c) && <span className="chip red">衝堂</span>}
           </div>
           <Icon n="users" c="#4a5b66" />
           <div>
@@ -140,6 +143,7 @@ export function QuickView({
             </button>
           )}
         </div>
+        {d.can('admin') && d.locked && <p className="gph">這一季已結束，只能查看。</p>}
         {admin && !phone && (
           <p className="gph">
             提示：

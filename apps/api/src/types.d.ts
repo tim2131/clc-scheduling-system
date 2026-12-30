@@ -1,9 +1,10 @@
 import type { Role } from '@sched/shared'
+import type { Sandbox } from './services/sandbox'
 
 declare global {
   namespace Express {
     interface Request {
-      sandbox?: { id: string; lastSeenAt: Date }
+      sandbox?: Sandbox
       user?: {
         id: number
         username: string

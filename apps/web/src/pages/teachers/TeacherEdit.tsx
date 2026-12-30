@@ -15,7 +15,7 @@ function TeacherForm({ id }: { id: string | null }) {
   const orig = id ? d.tById(id) : undefined
   const isNew = !orig
   const nextId = 'T' + String(d.teachers.length + 1).padStart(3, '0')
-  const [x, setX] = useState<Omit<Teacher, 'id' | 'hist' | 'extra' | 'wishAt'>>(
+  const [x, setX] = useState<Omit<Teacher, 'id' | 'hist' | 'extra' | 'wishAt' | 'last'>>(
     orig ?? {
       name: '',
       title: '兼任講師',

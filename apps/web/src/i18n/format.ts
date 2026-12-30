@@ -5,21 +5,24 @@ const SEASON: Record<string, string> = { 春: 'Spring', 夏: 'Summer', 秋: 'Fal
 const month = (s: string) => MONTH[Number(s)]!
 const AMPM: Record<string, string> = { 上午: 'AM', 中午: 'PM', 下午: 'PM' }
 
+/** 日期區間：跨年時兩邊都寫年份 */
+const span = (y: string, m1: string, d1: string, m2: string, d2: string) =>
+  Number(m2) < Number(m1)
+    ? `${month(m1)} ${d1}, ${y} – ${month(m2)} ${d2}, ${Number(y) + 1}`
+    : `${month(m1)} ${d1} – ${month(m2)} ${d2}, ${y}`
+
 type Rule = [RegExp, (...m: string[]) => string]
 /** 可以出現在句子中間的格式 */
 const INLINE: Rule[] = [
-  [/(\d{4})(春|夏|秋|冬)季遊學團/g, (_, y, s) => `Study Tour ${SEASON[s!]} ${y}`],
+  [/(\d{4})(春|夏|秋|冬)季遊學團/g, (_, y, s) => `${SEASON[s!]} ${y} Study Tour`],
   [/(\d{4})(春|夏|秋|冬)季班/g, (_, y, s) => `${SEASON[s!]} ${y}`],
   [/(\d{4})暑期短期班 ?(I+)/g, (_, y, n) => `Summer Short-term ${n} ${y}`],
   [/(春|夏|秋|冬)季遊學團/g, (_, s) => `${SEASON[s!]} study tour`],
   [/(春|夏|秋|冬)季班/g, (_, s) => `${SEASON[s!]} term`],
   [/(\d+) 年 (\d+) 月 (\d+) 日（週?(.)）/g, (_, y, m, d, w) => `${DAY[w!]}, ${month(m!)} ${d}, ${y}`],
-  [
-    /(\d+) 年 (\d+) 月 (\d+) 日 – (\d+) 月 (\d+) 日/g,
-    (_, y, a, b, c, d) => `${month(a!)} ${b} – ${month(c!)} ${d}, ${y}`,
-  ],
+  [/(\d+) 年 (\d+) 月 (\d+) 日 – (\d+) 月 (\d+) 日/g, (_, y, a, b, c, d) => span(y!, a!, b!, c!, d!)],
   [/(\d+) 年 (\d+) 月 (\d+) 日 – (\d+) 日/g, (_, y, m, a, b) => `${month(m!)} ${a} – ${b}, ${y}`],
-  [/(\d+) 年 (\d+)\/(\d+) – (\d+)\/(\d+)/g, (_, y, a, b, c, d) => `${month(a!)} ${b} – ${month(c!)} ${d}, ${y}`],
+  [/(\d+) 年 (\d+)\/(\d+) – (\d+)\/(\d+)/g, (_, y, a, b, c, d) => span(y!, a!, b!, c!, d!)],
   [/(\d+) 年 (\d+) 月/g, (_, y, m) => `${month(m!)} ${y}`],
   // 手機版省略年份
   [/(\d+) 月 (\d+) 日（週?(.)）/g, (_, m, d, w) => `${DAY[w!]}, ${month(m!)} ${d}`],

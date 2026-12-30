@@ -12,6 +12,7 @@ import {
   TOUR_MAX,
   WEEKDAYS,
   type Course,
+  type CourseStatus,
   type CourseType,
   type Repeat,
 } from '@sched/shared'
@@ -22,6 +23,8 @@ export interface Cls {
   teacher: string
   room: string
   students: string[]
+  /** 原本的狀態；新加的班沒有 */
+  st?: CourseStatus
 }
 export interface B {
   /** 編輯時：這一組平行班原本的課程 */
@@ -101,7 +104,13 @@ export function loadB(d: Data, id: string): B | null {
     until: c.repeat.until ?? d.cur.end,
     count: c.repeat.count ?? d.cur.weeks,
     cap: c.cap,
-    classes: group.map((x) => ({ id: x.id, teacher: x.teacher, room: x.room, students: [...x.students] })),
+    classes: group.map((x) => ({
+      id: x.id,
+      teacher: x.teacher,
+      room: x.room,
+      students: [...x.students],
+      st: x.status,
+    })),
     active: Math.max(0, group.indexOf(c)),
     sf: { ...b.sf, level: ALL },
   }

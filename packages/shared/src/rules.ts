@@ -4,6 +4,7 @@ import {
   DAYS,
   LEVELS,
   NO_LEVEL,
+  QUARTERS,
   SLOT_CODES,
   SLOTS,
   TOUR_SLOT_CODES,
@@ -13,7 +14,7 @@ import {
   type Program,
   type SubjectKind,
 } from './constants'
-import type { Conflict, Course, ForcedSlot, Repeat, Room, Settings, Student, Teacher, Term } from './types'
+import type { DayOff, Conflict, Course, ForcedSlot, Repeat, Room, Settings, Student, Teacher, Term } from './types'
 
 type Slotted = Pick<Course, 'days' | 'start' | 'dur'>
 
@@ -73,19 +74,130 @@ export function repeatText(r: Repeat, term?: Pick<Term, 'end' | 'weeks'>) {
 
 /* ---------- 季別 ---------- */
 
-export const termsOverlap = (a: Pick<Term, 'start' | 'end'>, b: Pick<Term, 'start' | 'end'>) =>
-  a.start <= b.end && b.start <= a.end
+type Span = Pick<Term, 'start' | 'end'>
+export const termsOverlap = (a: Span, b: Span) => a.start <= b.end && b.start <= a.end
 export const programOf = (terms: Term[], id: string): Program => terms.find((t) => t.id === id)?.program ?? 'reg'
-export const currentTerm = (terms: Term[]) => terms.find((t) => t.state === 'current') ?? terms[0]!
-/** 同類別的下一季（依開課日） */
-export const followingTerm = (terms: Term[], id: string) => {
-  const cur = terms.find((t) => t.id === id)
-  if (!cur) return null
-  return (
-    terms
-      .filter((t) => t.program === cur.program && t.start > cur.start)
-      .sort((a, b) => (a.start < b.start ? -1 : 1))[0] ?? null
-  )
+
+const byStart = (a: Term, b: Term) =>
+  a.start < b.start ? -1 : a.start > b.start ? 1 : a.end < b.end ? -1 : a.end > b.end ? 1 : 0
+/** 某個類別的季別，依開課日排序 */
+export const termsOf = (terms: Term[], p: Program) => terms.filter((t) => t.program === p).sort(byStart)
+/** 四季班的本季：到了開課日就換成新的一季，兩季中間的空檔算前一季 */
+export function currentTerm(terms: Term[], today: string) {
+  const reg = termsOf(terms, 'reg')
+  return reg.filter((t) => t.start <= today).at(-1) ?? reg[0] ?? terms[0]!
+}
+const beside = (terms: Term[], id: string, step: 1 | -1) => {
+  const t = terms.find((x) => x.id === id)
+  if (!t) return null
+  const l = termsOf(terms, t.program)
+  return l[l.indexOf(t) + step] ?? null
+}
+/** 同類別的下一季、前一季（依開課日） */
+export const followingTerm = (terms: Term[], id: string) => beside(terms, id, 1)
+export const previousTerm = (terms: Term[], id: string) => beside(terms, id, -1)
+/** 已結束的季別只能查看：四季班看有沒有換季，其他類別看結束日 */
+export const termEnded = (terms: Term[], t: Term, today: string) =>
+  t.program === 'reg' ? t.start < currentTerm(terms, today).start : t.end < today
+export type TermStatus = '本季' | '下一季' | '已結束' | '進行中' | '未開課'
+export function termStatus(terms: Term[], t: Term, today: string): TermStatus {
+  if (termEnded(terms, t, today)) return '已結束'
+  if (t.program !== 'reg') return t.start <= today ? '進行中' : '未開課'
+  const cur = currentTerm(terms, today)
+  return t.id === cur.id ? '本季' : followingTerm(terms, cur.id)?.id === t.id ? '下一季' : '未開課'
+}
+/** 季別選單的文字：2027春季班（下一季） */
+export function termLabel(terms: Term[], t: Term, today: string) {
+  const s = termStatus(terms, t, today)
+  return s === '未開課' || s === '進行中' ? t.id : `${t.id}（${s}）`
+}
+/** 開課志願固定收集「本季的下一季」 */
+export const wishTarget = (terms: Term[], today: string) => {
+  const cur = currentTerm(terms, today)
+  return followingTerm(terms, cur.id) ?? cur
+}
+
+/** 一個年度要有的季別：四季班四季、暑期短期班兩期 */
+export const YEAR_TERMS = [
+  ['reg', 0],
+  ['reg', 1],
+  ['reg', 2],
+  ['reg', 3],
+  ['short', 0],
+  ['short', 1],
+] as const satisfies ReadonlyArray<readonly [Program, number]>
+export const yearTermId = (year: number, p: 'reg' | 'short', i: number) =>
+  p === 'reg' ? year + QUARTERS[i]! + '季班' : year + (i ? '暑期短期班 II' : '暑期短期班 I')
+/** 目前建到哪一年度；新的年度要接著新增，不能跳過 */
+export const lastYear = (terms: Term[]) => Math.max(...terms.filter((t) => t.program === 'reg').map((t) => t.year))
+/** 沒有前一年可以參考時的日期：[開課日, 結束日, 週數] */
+const TERM_DEFAULTS: Record<string, readonly [string, string, number]> = {
+  reg0: ['12-04', '02-19', 10],
+  reg1: ['03-08', '05-28', 11],
+  reg2: ['06-14', '08-20', 10],
+  reg3: ['09-06', '11-19', 11],
+  short0: ['06-14', '07-16', 5],
+  short1: ['07-19', '08-20', 5],
+}
+export type TermDates = Pick<Term, 'id' | 'start' | 'end' | 'weeks'>
+/** 新增年度：這一年還沒建立的季別，日期照前一年同一季往後推 52 週（星期幾不變） */
+export function yearDraft(terms: Term[], year: number): (TermDates & { program: 'reg' | 'short' })[] {
+  const has = new Map(terms.map((t) => [t.id, t]))
+  return YEAR_TERMS.flatMap(([program, i]) => {
+    const id = yearTermId(year, program, i)
+    if (has.has(id)) return []
+    for (let y = year - 1; y > year - 6; y--) {
+      const t = has.get(yearTermId(y, program, i))
+      if (!t) continue
+      const n = (year - y) * 364
+      return [{ id, program, start: addDays(t.start, n), end: addDays(t.end, n), weeks: t.weeks }]
+    }
+    const [a, z, weeks] = TERM_DEFAULTS[program + i]!
+    return [{ id, program, start: `${a > '12' ? year - 1 : year}-${a}`, end: `${year}-${z}`, weeks }]
+  })
+}
+/** 開課日、結束日、週數的基本檢查；沒問題回傳空字串 */
+export function datesError(t: { start: string; end: string; weeks: number }) {
+  if (!t.start) return '請填開課日'
+  if (!t.end) return '請填結束日'
+  if (t.end <= t.start) return '結束日要晚於開課日'
+  if (!(Number.isInteger(t.weeks) && t.weeks > 0 && t.weeks <= 20)) return '週數要在 1–20 之間'
+  return ''
+}
+/** 四季班：前後兩季不能重疊，順序也不能對調 */
+export function termDateError(terms: Term[], t: TermDates): string {
+  const e = datesError(t)
+  if (e) return e
+  if (programOf(terms, t.id) !== 'reg') return ''
+  const hit = terms.find((x) => x.program === 'reg' && x.id !== t.id && termsOverlap(x, t))
+  if (hit) return `日期和${hit.id}重疊，請調整`
+  const before = previousTerm(terms, t.id)
+  const after = followingTerm(terms, t.id)
+  return (before && t.start < before.start) || (after && t.start > after.start)
+    ? '開課日要在前一季之後、下一季之前'
+    : ''
+}
+/** 新增年度的檢查：[有問題的季別, 說明]；沒問題回傳 null */
+export function yearError(terms: Term[], year: number, rows: TermDates[]): [string, string] | null {
+  const last = lastYear(terms)
+  if (year > last + 1) return ['', `請依序新增，下一個要新增的年度是 ${last + 1}。`]
+  const draft = yearDraft(terms, year)
+  if (!draft.length) return ['', `${year} 年度的季別都已經建立了。`]
+  if (!rows.length) return ['', '請至少勾選一個季別']
+  const reg: TermDates[] = []
+  for (const d of draft) {
+    const r = rows.find((x) => x.id === d.id)
+    if (!r) continue
+    const e = datesError(r)
+    if (e) return [r.id, `${r.id}：${e}`]
+    if (d.program !== 'reg') continue
+    const hit = [...terms.filter((x) => x.program === 'reg'), ...reg].find((x) => termsOverlap(x, r))
+    if (hit) return [r.id, `${r.id}的日期和${hit.id}重疊，請調整`]
+    const late = reg.find((x) => x.start > r.start)
+    if (late) return [r.id, `${r.id}的開課日要晚於${late.id}`]
+    reg.push(r)
+  }
+  return rows.some((r) => !draft.some((d) => d.id === r.id)) ? ['', '季別名稱不正確'] : null
 }
 /** 2026/12/07–2027/02/19・共 10 週 */
 export const termRange = (t: Term) =>
@@ -93,6 +205,11 @@ export const termRange = (t: Term) =>
 
 const dayMs = 864e5
 const utc = (d: string) => Date.parse(d + 'T00:00:00Z')
+/** 幾天之後的日期；日期都用 YYYY-MM-DD */
+export const addDays = (d: string, n: number) => new Date(utc(d) + n * dayMs).toISOString().slice(0, 10)
+export const daysBetween = (a: string, b: string) => Math.round((utc(b) - utc(a)) / dayMs)
+/** 開課日到結束日大約幾週 */
+export const weeksOf = (start: string, end: string) => Math.max(1, Math.round(daysBetween(start, end) / 7))
 /** 學期第幾週（以開課日那一週的週一起算）；日期都用 YYYY-MM-DD */
 export function weekNo(date: string, start: string) {
   const s = utc(start)
@@ -109,6 +226,70 @@ export function occursOn(c: Pick<Course, 'days' | 'repeat'>, date: string, term:
   if (c.repeat.rule === '每兩週' && w % 2 === 0) return false
   if (c.repeat.rule === '不重複') return w === 1
   return !c.repeat.count || (c.repeat.rule === '每兩週' ? Math.ceil(w / 2) : w) <= c.repeat.count
+}
+
+/* ---------- 停課日 ---------- */
+
+/** 這一天有沒有停課 */
+export const dayOff = <T extends Span>(list: T[], date: string) => list.find((o) => o.start <= date && date <= o.end)
+export const datesIn = (o: Span) =>
+  Array.from({ length: daysBetween(o.start, o.end) + 1 }, (_, i) => addDays(o.start, i))
+/** 停課日碰到的季別（依開課日排序） */
+export const offTerms = (terms: Term[], o: Span) => [...terms].sort(byStart).filter((t) => termsOverlap(t, o))
+/** 停課的每一堂課；草稿還沒發布，不算 */
+export const offClasses = (terms: Term[], courses: Course[], o: Span) =>
+  offTerms(terms, o).flatMap((t) =>
+    courses
+      .filter((c) => c.term === t.id && c.status === '正常')
+      .flatMap((c) =>
+        datesIn(o)
+          .filter((date) => occursOn(c, date, t))
+          .map((date) => ({ date, c })),
+      ),
+  )
+export const offTeachers = (terms: Term[], courses: Course[], o: Span) => [
+  ...new Set(
+    offClasses(terms, courses, o)
+      .map((x) => x.c.teacher)
+      .filter(Boolean),
+  ),
+]
+/** 停課日算在哪個年度：跟著碰到的第一個季別，不在上課期間就看西元年 */
+export const offYear = (terms: Term[], o: Span) => offTerms(terms, o)[0]?.year ?? Number(o.start.slice(0, 4))
+/** 碰到的季別都結束了，就不能再改 */
+export function offLocked(terms: Term[], o: Span, today: string) {
+  const hit = offTerms(terms, o)
+  return hit.length ? hit.every((t) => termEnded(terms, t, today)) : o.end < today
+}
+const mdOf = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`
+/** 停課日的日期：2/4–2/10 */
+export const offShort = (o: Span) => mdOf(o.start) + (o.start === o.end ? '' : '–' + mdOf(o.end))
+
+/** 日期固定的國定假日 */
+const FIXED_HOLIDAYS = [
+  ['01-01', '元旦', "New Year's Day"],
+  ['02-28', '和平紀念日', 'Peace Memorial Day'],
+  ['05-01', '勞動節', 'Labor Day'],
+  ['09-28', '教師節', "Teachers' Day"],
+  ['10-10', '國慶日', 'National Day'],
+  ['10-25', '臺灣光復節', 'Retrocession Day'],
+  ['12-25', '行憲紀念日', 'Constitution Day'],
+] as const
+/**
+ * 新增年度時一起帶入的停課日：遇週六前一天補假、遇週日後一天補假。
+ * 冬季班跨年，所以前一年的行憲紀念日也算進來；已經有停課的日子跳過。
+ */
+export function fixedHolidays(year: number, have: Span[]): Omit<DayOff, 'id'>[] {
+  const all = [[year - 1, FIXED_HOLIDAYS[6]] as const, ...FIXED_HOLIDAYS.map((h) => [year, h] as const)]
+  return all
+    .map(([y, [md, name, en]]) => {
+      const d = `${y}-${md}`
+      const dow = new Date(utc(d)).getUTCDay()
+      const date = dow === 6 ? addDays(d, -1) : dow === 0 ? addDays(d, 1) : d
+      const moved = date !== d
+      return { start: date, end: date, name: name + (moved ? '補假' : ''), en: en + (moved ? ' (observed)' : '') }
+    })
+    .filter((h) => !dayOff(have, h.start))
 }
 
 /* ---------- 班別代碼 ---------- */
@@ -264,6 +445,11 @@ export function heat(c: Pick<Course, 'type' | 'students' | 'cap'>): 'el' | 'g' |
 /** 學生數超過教室容納 */
 export const overCap = (c: Pick<Course, 'type' | 'students'>, room?: Pick<Room, 'cap'>) =>
   c.type !== '選修' && !!room && c.students.length > room.cap
+/** 草稿還缺什麼；都排好才能發布。選修課不用先排學生 */
+export const draftMissing = (c: Pick<Course, 'type' | 'teacher' | 'room' | 'students'>) =>
+  [!c.teacher && '教師', !c.room && '教室', c.type !== '選修' && !c.students.length && '學生'].filter(
+    (x): x is string => !!x,
+  )
 /** 小班人數不足 6 人（遊學團不檢查） */
 export const lowClass = (c: Pick<Course, 'type' | 'students' | 'level'>) =>
   c.type === '小班' && c.level !== NO_LEVEL && c.students.length > 0 && c.students.length < CLASS_MIN
@@ -384,9 +570,17 @@ export const placement = (s: Pick<Student, 'id' | 'type' | 'level'>, courses: Co
       ? '待分級'
       : '未編班'
 
-/** 志願收集是否開放中 */
-export const wishCollecting = (s: Pick<Settings, 'wishOpen' | 'wishEnd'>, today: string) =>
-  s.wishOpen && s.wishEnd >= today
+export type WishStatus = '尚未設定' | '尚未開始' | '收集中' | '已截止'
+/** 志願收集的狀態；換季後要重新設定下一季的收集期間 */
+export function wishStatus(
+  s: Pick<Settings, 'wishTerm' | 'wishOpen' | 'wishStart' | 'wishEnd'>,
+  target: string,
+  today: string,
+): WishStatus {
+  if (s.wishTerm !== target) return '尚未設定'
+  if (!s.wishOpen || s.wishEnd < today) return '已截止'
+  return s.wishStart > today ? '尚未開始' : '收集中'
+}
 
 /* ---------- 時段意願與開班 ---------- */
 
@@ -492,16 +686,33 @@ export function planNextTerm(courses: Course[], students: Student[], term: strin
     .filter((s) => s.active)
     .map((s): NextTermPlan['stu'][number] => {
       const own = src.find((x) => x.students.includes(s.id))
-      const up = `${levelName(s.level)} → ${levelName(nextLevel(s.level))}`
+      /** 已經編班但還沒判定的，以班級的級數為準 */
+      const lv = s.level === '—' && own ? own.level : s.level
+      const up = `${levelName(lv)} → ${levelName(nextLevel(lv))}`
       let to: string
       let st: StudentPlanStatus
       let why: string
       // 續讀調查填的時段志願序；手動改過班別就不看
       let prefs = s.prefs
-      let base = nextLevel(s.level)
+      let base = nextLevel(lv)
+      const attended = !!own || s.hist.some((h) => h[0] === term)
+      if (s.level === '—' && !own)
+        [to, st, why] = [
+          '—',
+          '送智慧分班',
+          s.type === 'new' ? '新生尚未分級，依分級測驗判定' : '這一季還沒有判定級數，由分班小組判定',
+        ]
+      else if (!attended && s.type !== 'ret' && s.renew !== '不續讀') {
+        // 這一季沒有上到課：不升級，保留原級數
+        base = s.level
+        to = base + s.code
+        st = '待確認'
+        why =
+          s.type === 'new' ? `新生已判定 ${levelName(s.level)}，尚未編班` : '這一季沒有編班，保留原級數，確認後再分配'
+      }
       // 本季新生交了續讀調查，下一季就是舊生
-      if (s.type === 'cont' || (s.type === 'new' && own && s.renew !== '—')) {
-        to = own ? nextCode(own) : nextLevel(s.level) + s.code
+      else if (s.type === 'cont' || (s.type === 'new' && own && s.renew !== '—')) {
+        to = own ? nextCode(own) : nextLevel(lv) + s.code
         if (s.renew === '確定續讀') [st, why] = ['自動分配', `確定續讀・${up}${prefs.length ? '' : '（保留原時段）'}`]
         else if (s.renew === '未回覆') [st, why] = ['待確認續讀', '尚未回覆是否續讀，確認後才自動分配']
         else [st, to, why] = ['不續讀', '—', '學生表示不續讀']
@@ -511,11 +722,11 @@ export function planNextTerm(courses: Course[], students: Student[], term: strin
         to = base + s.code
         st = re ? '建議重新分級' : '待確認'
         why = `最近 ${s.hist[0]?.[0] ?? '—'} ${levelName(s.level)}，空 ${s.gap} 季${re ? '，暫不升級' : '，升一級'}`
-      } else if (own) {
-        to = nextCode(own)
+      } else {
+        to = nextCode(own!)
         st = '待確認續讀'
-        why = `本季新生已編入 ${own.code}，續讀確認後升 ${levelName(nextLevel(own.level))}`
-      } else [to, st, why] = ['—', '送智慧分班', '新生尚未分級，依分級測驗判定']
+        why = `本季新生已編入 ${own!.code}，續讀確認後升 ${levelName(nextLevel(own!.level))}`
+      }
       if (to === '—') prefs = []
       // 第一志願就是原本的時段時，優先留在原班
       const at = (code: string) =>

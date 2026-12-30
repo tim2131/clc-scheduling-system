@@ -1,4 +1,12 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+
+/** 還有頁籤在畫面外的那一側淡出，看得出來可以滑 */
+function fade(el: HTMLElement | null) {
+  if (!el) return
+  const left = el.scrollLeft > 4
+  const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+  el.dataset.more = left && right ? 'both' : left ? 'left' : right ? 'right' : ''
+}
 
 /** 頁籤：網址會跟著變時用 onPick 導頁 */
 export function Tabs<K extends string>({
@@ -18,9 +26,17 @@ export function Tabs<K extends string>({
     const el = box.current
     const on = el?.querySelector<HTMLElement>('.on')
     if (el && on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2
+    fade(el)
   }, [value])
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(() => fade(el))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   return (
-    <div className="tabs" role="tablist" aria-label={label} ref={box}>
+    <div className="tabs" role="tablist" aria-label={label} ref={box} onScroll={(e) => fade(e.currentTarget)}>
       {items.map(([k, l]) => (
         <button
           key={k}

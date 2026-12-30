@@ -44,6 +44,8 @@ export interface PhoneProps {
   pick: (id: string, on: boolean) => void
   addPicked: () => void
   save: () => void
+  saveDraft: () => void
+  saveText: string
   saving: boolean
   onCancel: () => void
   start: Step
@@ -348,6 +350,11 @@ export function PhoneBuilder(p: PhoneProps) {
           {p.addClass}
         </section>
       )}
+      {(step === 's' || p.isEdit) && (
+        <button type="button" className="btn ol2 pb-draft" disabled={p.saving} onClick={p.saveDraft}>
+          <Icon n="draft" /> 還沒排完，存成草稿
+        </button>
+      )}
       <div className="pb-bar">
         {b.picks.length > 0 && step === 's' ? (
           <div className="pb-sum">
@@ -384,7 +391,7 @@ export function PhoneBuilder(p: PhoneProps) {
             </button>
           ) : (
             <button type="button" className="btn ok" disabled={p.saving} onClick={p.save}>
-              <Icon n="save" /> {p.saving ? '儲存中…' : '儲存課程'}
+              <Icon n="save" /> {p.saving ? '儲存中…' : p.saveText}
             </button>
           )}
         </div>

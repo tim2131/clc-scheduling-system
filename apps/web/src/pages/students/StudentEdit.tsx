@@ -151,7 +151,8 @@ function StudentForm({ id }: { id: string }) {
               報名時間 : {s.enroll}
             </p>
           </div>
-          <div className="sed">
+          {/* 已結束的季別：欄位全部鎖住 */}
+          <fieldset className="plain sed" disabled={d.locked}>
             <h3>測驗成績</h3>
             <table className="tbl z c">
               <thead>
@@ -181,7 +182,9 @@ function StudentForm({ id }: { id: string }) {
                   {s.type === 'ret'
                     ? `回流生：已空 ${s.gap} 季，依最近一期（${s.hist[0] ? s.hist[0][0] + ' ' + s.hist[0][1] + '級' : '—'}）學習狀況判定${s.gap >= 2 ? '，建議重新分級測驗' : ''}`
                     : s.type === 'cont'
-                      ? `延續生：本季 ${levelName(s.level)}，續讀後下一季升為 ${levelName(nextLevel(s.level))}`
+                      ? s.level === '—'
+                        ? '延續生：這一季還沒判定級數'
+                        : `延續生：${d.locked ? '這一季' : '本季'} ${levelName(s.level)}，續讀後下一季升為 ${levelName(nextLevel(s.level))}`
                       : '新生：依分級測驗成績判定'}
                 </p>
               </div>
@@ -337,7 +340,7 @@ function StudentForm({ id }: { id: string }) {
                 </select>
               </div>
             </div>
-            {s.renew !== '—' && d.term === d.base.id && (
+            {s.renew !== '—' && d.program === 'reg' && (
               <>
                 <h3>續讀調查</h3>
                 <div className="fld">
@@ -452,26 +455,35 @@ function StudentForm({ id }: { id: string }) {
             <p className="small muted">
               <Icon n="shield" c="#4a5b66" /> 依個資規範，後台不保存護照／居留證號碼。
             </p>
-          </div>
+          </fieldset>
         </div>
       </div>
       <div className="mf">
-        <button className="btn big pri" id="seSave" disabled={busy} onClick={() => save(false)}>
-          <Icon n="save" /> 儲存判定
-        </button>
-        <button className="btn big ol2" id="seSync" disabled={busy} onClick={() => save(true)}>
-          <Icon n="syncFile" /> 同步至系統
-        </button>
+        {!d.locked && (
+          <>
+            <button className="btn big pri" id="seSave" disabled={busy} onClick={() => save(false)}>
+              <Icon n="save" /> 儲存判定
+            </button>
+            <button className="btn big ol2" id="seSync" disabled={busy} onClick={() => save(true)}>
+              <Icon n="syncFile" /> 同步至系統
+            </button>
+          </>
+        )}
         <button className="btn big grey" onClick={closeModal}>
-          <Icon n="undo" /> 返回取消
+          <Icon n="undo" /> {d.locked ? '返回' : '返回取消'}
         </button>
-        <button className="btn big rd" id="seDis" onClick={toggle}>
-          {s.active ? '停用學生' : '啟用學生'}
-        </button>
+        {!d.locked && (
+          <button className="btn big rd" id="seDis" onClick={toggle}>
+            {s.active ? '停用學生' : '啟用學生'}
+          </button>
+        )}
       </div>
     </>
   )
 }
 
+function EditTitle() {
+  return <>{useData().locked ? '查看學生分班結果' : '編輯與判定學生分班結果'}</>
+}
 export const openStudentEdit = (id: string) =>
-  openModal({ title: '編輯與判定學生分班結果', raw: true, body: <StudentForm id={id} /> })
+  openModal({ title: <EditTitle />, raw: true, body: <StudentForm id={id} /> })

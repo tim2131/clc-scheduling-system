@@ -9,6 +9,7 @@ import {
   LEVELS,
   moveConflicts,
   NO_LEVEL,
+  dayOff,
   occursOn,
   studentIssues,
   weekNo,
@@ -23,7 +24,7 @@ import { isPhone, usePhone } from '../../lib/useMedia'
 import { run, useData, usePatch, type Data } from '../../state/data'
 import { Icon } from '../../ui/Icon'
 import { modalOpen, snack, toast } from '../../ui/store'
-import { pickTerm } from '../../layout/ProgramBar'
+import { TermSelect } from '../../layout/ProgramBar'
 import { Options } from '../common'
 import { openConflicts, openIssues } from '../issues'
 import { GGrid, GMonth, ListView } from './CalendarGrid'
@@ -44,6 +45,16 @@ const VIEWS = [
 const CAL = { view: '' as View | '', mode: 'course' as CalendarMode, filter: '', type: '', anchor: 0, term: '' }
 /** 每次進站只主動提醒一次；提醒過的衝堂不重複跳 */
 const warned = new Set<string>()
+
+/** 拖曳、調整時數的步驟，由最近一次往回復原；離開頁面再回來還在 */
+interface Step {
+  id: string
+  /** 調整後的時間，用來確認之後沒有再被改過 */
+  to: string
+  old: MoveTarget & { room?: string }
+}
+const STEPS: Step[] = []
+const sig = (c: Pick<Course, 'days' | 'start' | 'dur'>) => [c.days.join(''), c.start, c.dur].join('|')
 
 type CoursesRes = { courses: Course[]; warnings: unknown[] }
 
@@ -115,6 +126,7 @@ export default function CalendarPage() {
 
   // 有還沒處理的衝堂時主動提醒
   useEffect(() => {
+    if (d.locked) return
     const fresh = d.openConflicts.filter((x) => !warned.has(conflictKey(x)))
     if (!fresh.length) return
     const t = setTimeout(() => {
@@ -145,6 +157,20 @@ export default function CalendarPage() {
         {wk >= 1 && m <= parseYmd(d.cur.end) && <small>第 {wk} 週</small>}
       </>
     )
+  }
+
+  /** 可以復原的最近一步：之後又被改過或刪掉的課就略過，不會蓋掉後來的修改 */
+  const undo = [...STEPS].reverse().find((s) => {
+    const c = d.list.find((x) => x.id === s.id)
+    return !!c && sig(c) === s.to
+  })
+  const back = async (s: Step) => {
+    const r = await run(api.patch<CoursesRes>('/courses/' + s.id, { ...s.old, reason: '復原' }))
+    if (!r) return
+    STEPS.splice(STEPS.indexOf(s), 1)
+    patch.courses(r.courses)
+    const c = r.courses.find((x) => x.id === s.id)
+    toast(c ? `已復原：${c.type === '選修' ? c.name : c.code} 回到 ${courseTime(c)}` : '已復原')
   }
 
   /** 移動或調整時數：先提醒衝堂與受影響的學生，完成後可以復原 */
@@ -183,16 +209,19 @@ export default function CalendarPage() {
         const now = r?.courses.find((x) => x.id === c.id)
         if (!now) return
         const done = now.code === c.code ? `${c.code} 已${label}` : `${c.code} 已${label}，代碼改為 ${now.code}`
-        snack(done, async () => {
-          const old = { days: c.days, start: c.start, dur: c.dur, ...(t.room ? { room: c.room } : {}) }
-          if (await save(old, '復原')) toast('已復原')
-        })
+        const step: Step = {
+          id: c.id,
+          to: sig(now),
+          old: { days: c.days, start: c.start, dur: c.dur, ...(t.room ? { room: c.room } : {}) },
+        }
+        STEPS.push(step)
+        snack(done, () => back(step))
       },
     })
   }
 
   useCalendarDrag(bodyRef, {
-    enabled: view === 'week' || view === 'day',
+    enabled: !d.locked && (view === 'week' || view === 'day'),
     d,
     onOpen: (c, el) => setPop({ id: c.id, el, day: Number(el.closest<HTMLElement>('.gcol')?.dataset.d) || c.days[0]! }),
     onMove: move,
@@ -208,22 +237,7 @@ export default function CalendarPage() {
       <div className="calhead">
         <div className="ch-term">
           <span className="chl">季別 :</span>
-          <select
-            className="in"
-            id="calTerm"
-            aria-label="季別"
-            value={d.term}
-            onChange={(e) => pickTerm(d, d.termById(e.target.value)!, nav)}
-          >
-            {d.terms
-              .filter((t) => t.program === d.program)
-              .map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.id}
-                  {t.id === d.base.id ? '（本季）' : t.id === d.next?.id ? '（下一季）' : ''}
-                </option>
-              ))}
-          </select>
+          <TermSelect id="calTerm" />
         </div>
         <div className="ch-tools noprint">
           <div className="seg" role="group" aria-label="檢視">
@@ -324,9 +338,25 @@ export default function CalendarPage() {
           </>
         )}
         <div className="gacts">
-          <button type="button" className="btn tb ok" onClick={() => nav('/builder')}>
-            <Icon n="plus" /> 新增課程
-          </button>
+          {!d.locked && (
+            <>
+              {!phone && (
+                <button
+                  type="button"
+                  className="btn tb ol2"
+                  id="calBack"
+                  title="復原上一步拖曳或時數調整"
+                  disabled={!undo}
+                  onClick={() => undo && back(undo)}
+                >
+                  <Icon n="undo" /> 復原上一步
+                </button>
+              )}
+              <button type="button" className="btn tb ok" onClick={() => nav('/builder')}>
+                <Icon n="plus" /> 新增課程
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="btn tb ol2 ic"
@@ -348,6 +378,8 @@ export default function CalendarPage() {
           <p className="ghint">
             {view === 'month' ? (
               '點日期可切換到日檢視'
+            ) : d.locked ? (
+              '這一季已結束，只能查看'
             ) : phone ? (
               '點課程可以換時間、換老師或教室；點空白時段可新增課程'
             ) : (
@@ -365,12 +397,14 @@ export default function CalendarPage() {
           {[0, 1, 2, 3, 4, 5, 6].map((i) => {
             const dt = dAdd(monOf(anchor), i)
             const on = ymd(dt) === ymd(anchor)
-            const n = list.filter((c) => occursOn(c, ymd(dt), d.cur)).length
+            const day = ymd(dt)
+            const stop = day >= d.cur.start && day <= d.cur.end && dayOff(d.holidays, day)
+            const n = stop ? 0 : list.filter((c) => occursOn(c, day, d.cur)).length
             return (
               <button key={i} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => setAnchor(dt)}>
                 <small>{DAYS[i]!.slice(1)}</small>
                 <b>{dt.getDate()}</b>
-                <i>{n ? n + ' 堂' : '—'}</i>
+                <i>{stop ? '停課' : n ? n + ' 堂' : '—'}</i>
               </button>
             )
           })}
@@ -382,9 +416,9 @@ export default function CalendarPage() {
             <GGrid
               list={list}
               dates={view === 'day' ? [anchor] : week.dates}
-              drag
+              drag={!d.locked}
               d={d}
-              onSlot={(day, start) => nav(`/builder?day=${day}&start=${start}`)}
+              onSlot={d.locked ? undefined : (day, start) => nav(`/builder?day=${day}&start=${start}`)}
             />
           )}
           {view === 'month' && (
@@ -402,18 +436,20 @@ export default function CalendarPage() {
           {view === 'list' && <ListView list={list} d={d} />}
         </div>
         <div className="calend noprint">
-          <button
-            type="button"
-            className="btn big pri"
-            onClick={() => {
-              const n = d.openConflicts.length
-              const ign = d.conflicts.length - n
-              if (n) openConflicts('衝堂提醒', `仍有 ${n} 筆衝突未處理：`)
-              else toast(ign ? `排課資料已儲存，${ign} 筆衝突已忽略` : '排課資料已儲存，目前無衝突')
-            }}
-          >
-            <Icon n="save" /> 儲存並檢核
-          </button>
+          {!d.locked && (
+            <button
+              type="button"
+              className="btn big pri"
+              onClick={() => {
+                const n = d.openConflicts.length
+                const ign = d.conflicts.length - n
+                if (n) openConflicts('衝堂提醒', `仍有 ${n} 筆衝突未處理：`)
+                else toast(ign ? `排課資料已儲存，${ign} 筆衝突已忽略` : '排課資料已儲存，目前無衝突')
+              }}
+            >
+              <Icon n="save" /> 儲存並檢核
+            </button>
+          )}
           <button type="button" className="btn big grey" onClick={() => nav('/dashboard')}>
             <Icon n="undo" /> 返回總覽
           </button>

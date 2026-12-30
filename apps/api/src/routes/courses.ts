@@ -7,17 +7,19 @@ import {
   courseIdsSchema,
   coursePatchSchema,
   courseTime,
+  draftMissing,
   transferSchema,
 } from '@sched/shared'
-import { exec, pool, q, tx } from '../db/pool'
+import { exec, pool, q, tx, type Db } from '../db/pool'
 import { audit } from '../lib/audit'
 import { badRequest, conflict, notFound } from '../lib/errors'
 import { requireRole } from '../middleware/auth'
 import { body, param } from '../middleware/validate'
 import { insertCourse, setStudents, updateCourse } from '../services/courses'
 import { notify } from '../services/notices'
-import { loadCourses, loadTerms, pickTerm } from '../services/repo'
+import { assertOpen, loadCourses, loadTerms } from '../services/repo'
 import { assertEnrolled, assertRefs } from '../services/refs'
+import type { Sandbox } from '../services/sandbox'
 import { assertCourseNames } from '../services/subjects'
 
 export const coursesRouter = Router()
@@ -33,6 +35,19 @@ async function result(sbx: string, touched: string[]) {
   return { courses, warnings }
 }
 
+const refsOf = (list: { teacher: string; room: string }[]) => ({
+  teachers: list.flatMap((c) => c.teacher || []),
+  rooms: list.flatMap((c) => c.room || []),
+})
+
+/** 取出要處理的課程；裡面有已結束季別的課就整批擋下 */
+async function assertCourses(db: Db, sandbox: Sandbox, ids: string[]) {
+  const list = (await loadCourses(db, sandbox.id)).filter((c) => ids.includes(c.id))
+  const terms = await loadTerms(db, sandbox.id)
+  for (const t of new Set(list.map((c) => c.term))) assertOpen(terms, t, sandbox)
+  return list
+}
+
 const names = (list: { name: string }[]) =>
   `${list
     .slice(0, 3)
@@ -44,9 +59,9 @@ coursesRouter.post('/', async (req, res) => {
   const { courses } = body(req, courseBatchCreateSchema)
   const sbx = req.sandbox!.id
   const ids = await tx(async (conn) => {
+    const terms = await loadTerms(conn, sbx)
     for (const id of new Set(courses.map((c) => c.term))) {
-      const t = await pickTerm(conn, sbx, id)
-      if (t.state === 'closed') throw conflict(`${t.id}還沒有開放排課，請先發佈前一季的課表`)
+      assertOpen(terms, id, req.sandbox!)
       await assertEnrolled(
         conn,
         sbx,
@@ -54,7 +69,7 @@ coursesRouter.post('/', async (req, res) => {
         courses.filter((c) => c.term === id).flatMap((c) => c.students),
       )
     }
-    await assertRefs(conn, sbx, { teachers: courses.map((c) => c.teacher), rooms: courses.map((c) => c.room) })
+    await assertRefs(conn, sbx, refsOf(courses))
     await assertCourseNames(conn, sbx, courses)
     const out: string[] = []
     for (const c of courses) out.push(await insertCourse(conn, sbx, c))
@@ -62,7 +77,7 @@ coursesRouter.post('/', async (req, res) => {
     await audit(
       req,
       '新增',
-      `課程 ${first.name}（${first.type}）${courseTime(first)}${courses.length > 1 ? `，共 ${courses.length} 班` : ''}`,
+      `課程 ${first.name}（${first.type}）${courseTime(first)}${courses.length > 1 ? `，共 ${courses.length} 班` : ''}${courses.every((c) => c.status === '草稿') ? '（草稿）' : ''}`,
       conn,
     )
     return out
@@ -78,6 +93,7 @@ coursesRouter.put('/group', async (req, res) => {
     const before = (await loadCourses(conn, sbx)).filter((c) => ids.includes(c.id))
     if (before.length !== ids.length) throw notFound('課程已被刪除，請重新整理後再試')
     const term = before[0]!.term
+    assertOpen(await loadTerms(conn, sbx), term, req.sandbox!)
     if (courses.some((c) => c.term !== term)) throw badRequest('不能把課程改到其他季別')
     if (courses.some((c) => c.id && !ids.includes(c.id))) throw badRequest('課程編號不正確')
     await assertCourseNames(
@@ -86,7 +102,7 @@ coursesRouter.put('/group', async (req, res) => {
       courses,
       before.map((c) => c.name),
     )
-    await assertRefs(conn, sbx, { teachers: courses.map((c) => c.teacher), rooms: courses.map((c) => c.room) })
+    await assertRefs(conn, sbx, refsOf(courses))
     await assertEnrolled(
       conn,
       sbx,
@@ -128,6 +144,7 @@ coursesRouter.post('/transfer', async (req, res) => {
     const from = all.find((c) => c.id === v.from)
     const to = all.find((c) => c.id === v.to)
     if (!from || !to) throw notFound('找不到這門課程')
+    assertOpen(await loadTerms(conn, sbx), from.term, req.sandbox!)
     if (from.term !== to.term || to.type === '選修') throw badRequest('只能換到同一季的小班課程')
     if (!from.students.includes(v.student)) throw conflict('學生已經不在原本的班級，請重新整理')
     if (to.students.includes(v.student)) throw conflict(`學生已經在 ${to.code}`)
@@ -144,10 +161,10 @@ coursesRouter.post('/transfer', async (req, res) => {
       sbx,
       v.student,
     ])
-    await notify(conn, sbx, 'student', [v.student], {
+    await notify(conn, req.sandbox!, 'student', [v.student], {
       kind: '換班',
       title: `班級調整：${from.code} → ${to.code}`,
-      body: `你的班級改為 ${to.code} ${to.name}（${courseTime(to)}，${to.room} 教室），請依新的課表上課。`,
+      body: `你的班級改為 ${to.code} ${to.name}（${courseTime(to)}${to.room ? `，${to.room} 教室` : ''}），請依新的課表上課。`,
       sender: req.user!.name,
     })
     await audit(
@@ -168,14 +185,13 @@ coursesRouter.patch('/:id', async (req, res) => {
   await tx(async (conn) => {
     const before = (await loadCourses(conn, sbx)).find((c) => c.id === id)
     if (!before) throw notFound('找不到這門課程')
+    assertOpen(await loadTerms(conn, sbx), before.term, req.sandbox!)
     const next = { ...before, ...patch }
     if (next.start + next.dur > 18) patch.dur = next.dur = 18 - next.start
     if (before.type === '選修') delete patch.students
+    if (next.status === '正常' && (!next.teacher || !next.room)) throw badRequest('已發布的課程要有教師和教室')
     await assertCourseNames(conn, sbx, [next], [before.name])
-    await assertRefs(conn, sbx, {
-      teachers: patch.teacher ? [patch.teacher] : [],
-      rooms: patch.room ? [patch.room] : [],
-    })
+    await assertRefs(conn, sbx, refsOf([{ teacher: patch.teacher ?? '', room: patch.room ?? '' }]))
     if (patch.students) await assertEnrolled(conn, sbx, before.term, patch.students)
     await updateCourse(conn, sbx, id, patch)
     const moved = !!patch.days || patch.start !== undefined || patch.dur !== undefined
@@ -192,11 +208,7 @@ coursesRouter.delete('/', async (req, res) => {
   const { ids } = body(req, courseIdsSchema)
   const sbx = req.sandbox!.id
   await tx(async (conn) => {
-    const rows = await q<{ id: string; name: string }>(
-      conn,
-      'SELECT id, name FROM courses WHERE sandbox_id = ? AND id IN (?)',
-      [sbx, ids],
-    )
+    const rows = await assertCourses(conn, req.sandbox!, ids)
     if (!rows.length) throw notFound('找不到要刪除的課程')
     await exec(conn, 'DELETE FROM courses WHERE sandbox_id = ? AND id IN (?)', [sbx, rows.map((r) => r.id)])
     await audit(req, '刪除', `課程 ${names(rows)}`, conn)
@@ -209,19 +221,16 @@ coursesRouter.post('/batch', async (req, res) => {
   const v = body(req, courseBatchSchema)
   const sbx = req.sandbox!.id
   await tx(async (conn) => {
+    const picked = await assertCourses(conn, req.sandbox!, v.ids)
     if (v.action === 'publish') {
-      const wait = await q<{ id: string }>(
-        conn,
-        "SELECT id FROM courses WHERE sandbox_id = ? AND id IN (?) AND status = '草稿' AND teacher_id IS NULL",
-        [sbx, v.ids],
-      )
-      if (wait.length) throw conflict(`有 ${wait.length} 門課程還沒指派老師，指派後才能發布`)
-      const r = await exec(
-        conn,
-        "UPDATE courses SET status = '正常' WHERE sandbox_id = ? AND id IN (?) AND status = '草稿'",
-        [sbx, v.ids],
-      )
-      await audit(req, '發布', `發布草稿課程 ${r.affectedRows} 門`, conn)
+      // 只發布排好的草稿；還缺老師、教室或學生的留著，由前端列出來
+      const ready = picked.filter((c) => c.status === '草稿' && !draftMissing(c).length)
+      if (!ready.length) throw conflict('這些草稿還沒排完，排好教師、教室與學生才能發布')
+      await exec(conn, "UPDATE courses SET status = '正常' WHERE sandbox_id = ? AND id IN (?)", [
+        sbx,
+        ready.map((c) => c.id),
+      ])
+      await audit(req, '發布', `發布草稿課程 ${ready.length} 門：${names(ready)}`, conn)
     } else if (v.action === 'room') {
       await assertRefs(conn, sbx, { rooms: [v.room] })
       await exec(conn, 'UPDATE courses SET room_id = ? WHERE sandbox_id = ? AND id IN (?)', [v.room, sbx, v.ids])
@@ -229,16 +238,25 @@ coursesRouter.post('/batch', async (req, res) => {
     } else {
       // 通知這些課程的學生與授課老師（各自在學生端、老師端看得到）
       const msg = v.msg?.trim() || '本課程上課教室／時段已更新，請登入排課系統查看最新課表。'
-      const list = (await loadCourses(conn, sbx)).filter((c) => v.ids.includes(c.id))
-      for (const c of list) {
+      for (const c of picked) {
         const title = `課程異動通知：${c.code} ${c.name}`
-        await notify(conn, sbx, 'student', c.students, { kind: '課程', title, body: msg, sender: req.user!.name })
-        await notify(conn, sbx, 'teacher', [c.teacher], { kind: '課程', title, body: msg, sender: req.user!.name })
+        await notify(conn, req.sandbox!, 'student', c.students, {
+          kind: '課程',
+          title,
+          body: msg,
+          sender: req.user!.name,
+        })
+        await notify(conn, req.sandbox!, 'teacher', [c.teacher], {
+          kind: '課程',
+          title,
+          body: msg,
+          sender: req.user!.name,
+        })
       }
       await audit(
         req,
         '通知',
-        `發送課程異動通知（${v.ids.length} 門課程，學生與老師共 ${list.reduce((n, c) => n + c.students.length + (c.teacher ? 1 : 0), 0)} 位）`,
+        `發送課程異動通知（${v.ids.length} 門課程，學生與老師共 ${picked.reduce((n, c) => n + c.students.length + (c.teacher ? 1 : 0), 0)} 位）`,
         conn,
       )
     }
