@@ -521,7 +521,9 @@ export function TermsTab() {
                   <td>{slash(t.end)}</td>
                   <td>{t.weeks} 週</td>
                   <td>
-                    <span className={'pill ' + PILL[st]}>{st}</span>
+                    <span className={'pill ' + PILL[st]} data-en={st === '下一季' ? 'Next' : undefined}>
+                      {st}
+                    </span>
                   </td>
                   <td>{n ? `${n} 門` : <span className="muted">尚未排課</span>}</td>
                   <td>

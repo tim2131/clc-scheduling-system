@@ -2353,5 +2353,6 @@
   "目前沒有可以排入的學生：": "No students can be placed right now: ",
   "不會排入：": "Not included: ",
   "{0}（已結束）": "{0} (ended)",
-  "復原上一步": "Undo"
+  "復原上一步": "Undo",
+  "共 {0} 天": "{0} day{0|s}"
 }
