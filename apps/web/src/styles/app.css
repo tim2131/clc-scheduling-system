@@ -3888,13 +3888,18 @@ html.navopen body {
   border: 1.5px dashed var(--teal-l, var(--c-teal-345));
   border-radius: 8px;
   padding: 4px 6px;
-  /* 欄位窄的時候在空白處換行，字不會超出虛線框 */
-  max-width: calc(100% - 8px);
+  /* 欄位窄的時候「＋ 新增」和「時段」分兩行，字不會超出虛線框 */
+  max-width: calc(100% - 6px);
   white-space: normal;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
   text-align: center;
   line-height: 1.35;
+}
+.gslot span b {
+  font-weight: inherit;
+  white-space: nowrap;
+}
+.gslot.has span {
+  display: none !important;
 }
 /* 只有可以新增課程的行事曆（管理者）才有手指游標和底色；老師、學生的課表空白處不能點 */
 .gslot.can {

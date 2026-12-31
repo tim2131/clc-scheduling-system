@@ -158,13 +158,18 @@ export function GGrid({
               {(stop ? [] : slots).map((s, i) => (
                 <div
                   key={i}
-                  className={'gslot' + (onSlot ? ' can' : '')}
+                  className={
+                    'gslot' +
+                    (onSlot ? ' can' : '') +
+                    // 已經有課的時段不出現「新增」提示，免得壓在課程後面
+                    (lay.some((o) => o.c.start < s[1] && s[0] < o.c.start + o.c.dur) ? ' has' : '')
+                  }
                   style={{ top: (s[0] - GC.H0) * GC.RH, height: (s[1] - s[0]) * GC.RH }}
                   onClick={() => on && onSlot?.(wd, s[0])}
                 >
                   {drag && (
                     <span>
-                      ＋ 新增 {DAYS[wd - 1]!.slice(1)} 時段{i + 1}
+                      <b>＋ 新增</b> <b>時段{i + 1}</b>
                     </span>
                   )}
                 </div>
