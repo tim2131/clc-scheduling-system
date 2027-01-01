@@ -47,7 +47,10 @@ export function Footer() {
         </div>
       </div>
       <hr />
-      <div className="cp">© 2026 Demo University · Smart Scheduling &amp; Placement（作品集示範，資料皆為虛構）</div>
+      <div className="cp">
+        © {new Date().getFullYear()} Demo University · Smart Scheduling &amp; Placement
+        <span>（作品集示範，資料皆為虛構）</span>
+      </div>
     </footer>
   )
 }

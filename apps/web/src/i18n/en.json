@@ -262,7 +262,7 @@
   "傳真：(02) 0000-0001": "Fax: (02) 0000-0001",
   "信箱：scheduling@demo-university.example": "E-mail: scheduling@demo-university.example",
   "地址：示範市大學路 1 號 本部校區 教學大樓 3F": "1 University Rd, Demo City, Main Campus, 3F",
-  "© 2026 Demo University · Smart Scheduling & Placement（作品集示範，資料皆為虛構）": "© 2026 Demo University · Smart Scheduling & Placement (portfolio demo, all data is fictional)",
+  "（作品集示範，資料皆為虛構）": " (portfolio demo, all data is fictional)",
   "{0} 個帳號申請重設密碼": "{0} password reset request{0|s}",
   "{0} 筆學生換時段申請待審核": "{0} time-change request{0|s} to review",
   "{0}的開課志願還沒開始收集": "Course preferences for {0} are not open yet",
