@@ -686,6 +686,14 @@ html.dz #main .wktog input[type='checkbox']:checked::after {
     padding: 0 10px;
   }
 }
+/* 很窄的手機（360 以下）：日期縮小，不壓到兩邊的箭頭 */
+@media (max-width: 360px) {
+  .gnav > .grange {
+    margin: 0;
+    font-size: clamp(13px, 4.3vw, 15.5px);
+    letter-spacing: -0.2px;
+  }
+}
 /* 很窄的手機（320 上下）：按鈕放不下圖示就只留文字，底部兩顆按鈕改成上下排 */
 @media (max-width: 350px) {
   .gnav > .btn {

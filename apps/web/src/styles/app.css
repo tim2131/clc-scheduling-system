@@ -4923,6 +4923,11 @@ html.dz .rmtbl th.eqc {
   opacity: 1;
   visibility: visible;
 }
+/* 找不到空位時先收起來，再捲一下會回來（lib/makeRoom.ts） */
+.totop.no-room {
+  opacity: 0;
+  visibility: hidden;
+}
 /* 小筆電（1100–1279）且左側選單展開 */
 @media (min-width: 1100px) and (max-width: 1279px) {
   html.dz .tgrid,

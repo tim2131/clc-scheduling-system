@@ -246,115 +246,118 @@ export function PhoneBuilder(p: PhoneProps) {
 
   return (
     <div className="pbuild" ref={box}>
-      <h2 className="pb-t">{p.title}</h2>
-      <ol className="pb-steps" aria-label="排課步驟">
-        {STEPS.map(([k, label, done], i) => (
-          <li key={k}>
-            <button
-              type="button"
-              className={k === step ? 'on' : done ? 'done' : ''}
-              aria-current={k === step ? 'step' : undefined}
-              onClick={() => go(k)}
-            >
-              <i>{done && k !== step ? <Icon n="check" /> : i + 1}</i>
-              {label}
-            </button>
-          </li>
-        ))}
-      </ol>
-      {step === 'c' ? (
-        <section className="pb-s">{p.first}</section>
-      ) : (
-        <section className="pb-s">
-          {b.classes.length > 1 && (
-            <div className="pb-cls" role="tablist" aria-label={`同時段 ${b.classes.length} 個班級`}>
-              {b.classes.map((c, i) => {
-                const full = !!c.teacher && !!c.room && (elective || c.students.length > 0)
-                return (
-                  <button
-                    key={i}
-                    type="button"
-                    role="tab"
-                    aria-selected={i === b.active}
-                    className={i === b.active ? 'on' : ''}
-                    onClick={() => p.setActive(i)}
-                  >
-                    {p.code(i)}
-                    <small>{full ? '已排好' : '未完成'}</small>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          {step === 't' && (
-            <>
-              <h3>選擇教師</h3>
-              <p className="muted small">適合這個級數、志願序較前面的排在上面。</p>
-              <Filters n={p.filtered.t}>{p.filters.t}</Filters>
-              {p.teachers.length ? p.teachers.map(teacherRow) : <p className="muted">沒有符合條件的教師</p>}
-            </>
-          )}
-          {step === 'r' && (
-            <>
-              <h3>選擇教室</h3>
-              <p className="muted small">這個時段有空的排在上面。</p>
-              <Filters n={p.filtered.r}>{p.filters.r}</Filters>
-              {rooms.length ? rooms.map(roomRow) : <p className="muted">沒有符合條件的教室</p>}
-            </>
-          )}
-          {step === 's' &&
-            (elective ? (
-              <div className="note blue">
-                <Icon n="info" c="#4a5b66" />
-                <div>選修課不用先排學生。課程公開後由學生自行登記，人數上限 {b.cap} 人。</div>
-              </div>
-            ) : (
-              <>
-                <div className="pb-seg" role="tablist">
-                  {(
-                    [
-                      ['pick', `可選學生（${p.students.length}）`],
-                      ['done', `已排入（${cur.students.length}）`],
-                    ] as const
-                  ).map(([k, l]) => (
+      {/* 步驟條只在這一塊裡固定：捲到底時不會疊到下方固定列 */}
+      <div>
+        <h2 className="pb-t">{p.title}</h2>
+        <ol className="pb-steps" aria-label="排課步驟">
+          {STEPS.map(([k, label, done], i) => (
+            <li key={k}>
+              <button
+                type="button"
+                className={k === step ? 'on' : done ? 'done' : ''}
+                aria-current={k === step ? 'step' : undefined}
+                onClick={() => go(k)}
+              >
+                <i>{done && k !== step ? <Icon n="check" /> : i + 1}</i>
+                {label}
+              </button>
+            </li>
+          ))}
+        </ol>
+        {step === 'c' ? (
+          <section className="pb-s">{p.first}</section>
+        ) : (
+          <section className="pb-s">
+            {b.classes.length > 1 && (
+              <div className="pb-cls" role="tablist" aria-label={`同時段 ${b.classes.length} 個班級`}>
+                {b.classes.map((c, i) => {
+                  const full = !!c.teacher && !!c.room && (elective || c.students.length > 0)
+                  return (
                     <button
-                      key={k}
+                      key={i}
                       type="button"
                       role="tab"
-                      aria-selected={tab === k}
-                      className={tab === k ? 'on' : ''}
-                      onClick={() => setTab(k)}
+                      aria-selected={i === b.active}
+                      className={i === b.active ? 'on' : ''}
+                      onClick={() => p.setActive(i)}
                     >
-                      {l}
+                      {p.code(i)}
+                      <small>{full ? '已排好' : '未完成'}</small>
                     </button>
-                  ))}
-                </div>
-                {tab === 'pick' ? (
-                  <>
-                    {p.filters.search}
-                    <Filters n={p.filtered.s}>{p.filters.s}</Filters>
-                    {p.pageOfStudents.length ? (
-                      p.pageOfStudents.map(studentRow)
-                    ) : (
-                      <p className="muted">沒有符合條件的學生</p>
-                    )}
-                    {p.pager}
-                  </>
-                ) : cur.students.length ? (
-                  p.chosen
-                ) : (
-                  <p className="muted">還沒有排入學生，請到「可選學生」勾選。</p>
-                )}
+                  )
+                })}
+              </div>
+            )}
+            {step === 't' && (
+              <>
+                <h3>選擇教師</h3>
+                <p className="muted small">適合這個級數、志願序較前面的排在上面。</p>
+                <Filters n={p.filtered.t}>{p.filters.t}</Filters>
+                {p.teachers.length ? p.teachers.map(teacherRow) : <p className="muted">沒有符合條件的教師</p>}
               </>
-            ))}
-          {p.addClass}
-        </section>
-      )}
-      {(step === 's' || p.isEdit) && (
-        <button type="button" className="btn ol2 pb-draft" disabled={p.saving} onClick={p.saveDraft}>
-          <Icon n="draft" /> 還沒排完，存成草稿
-        </button>
-      )}
+            )}
+            {step === 'r' && (
+              <>
+                <h3>選擇教室</h3>
+                <p className="muted small">這個時段有空的排在上面。</p>
+                <Filters n={p.filtered.r}>{p.filters.r}</Filters>
+                {rooms.length ? rooms.map(roomRow) : <p className="muted">沒有符合條件的教室</p>}
+              </>
+            )}
+            {step === 's' &&
+              (elective ? (
+                <div className="note blue">
+                  <Icon n="info" c="#4a5b66" />
+                  <div>選修課不用先排學生。課程公開後由學生自行登記，人數上限 {b.cap} 人。</div>
+                </div>
+              ) : (
+                <>
+                  <div className="pb-seg" role="tablist">
+                    {(
+                      [
+                        ['pick', `可選學生（${p.students.length}）`],
+                        ['done', `已排入（${cur.students.length}）`],
+                      ] as const
+                    ).map(([k, l]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === k}
+                        className={tab === k ? 'on' : ''}
+                        onClick={() => setTab(k)}
+                      >
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  {tab === 'pick' ? (
+                    <>
+                      {p.filters.search}
+                      <Filters n={p.filtered.s}>{p.filters.s}</Filters>
+                      {p.pageOfStudents.length ? (
+                        p.pageOfStudents.map(studentRow)
+                      ) : (
+                        <p className="muted">沒有符合條件的學生</p>
+                      )}
+                      {p.pager}
+                    </>
+                  ) : cur.students.length ? (
+                    p.chosen
+                  ) : (
+                    <p className="muted">還沒有排入學生，請到「可選學生」勾選。</p>
+                  )}
+                </>
+              ))}
+            {p.addClass}
+          </section>
+        )}
+        {(step === 's' || p.isEdit) && (
+          <button type="button" className="btn ol2 pb-draft" disabled={p.saving} onClick={p.saveDraft}>
+            <Icon n="draft" /> 還沒排完，存成草稿
+          </button>
+        )}
+      </div>
       <div className="pb-bar">
         {b.picks.length > 0 && step === 's' ? (
           <div className="pb-sum">

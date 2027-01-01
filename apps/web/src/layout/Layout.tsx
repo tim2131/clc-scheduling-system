@@ -5,6 +5,7 @@ import { api, ApiError } from '../lib/api'
 import { slash } from '../lib/date'
 import { setLang, useLang } from '../i18n'
 import type { IconName } from '../lib/icons'
+import { makeRoom } from '../lib/makeRoom'
 import { useData, type Data } from '../state/data'
 import { useLogout, useSession, useSetUser, useSignIn } from '../state/session'
 import { homeOf, NAVMAP, navGroups } from '../state/roles'
@@ -736,6 +737,7 @@ export function AppLayout({
   const d = useData()
   const [open, setOpen] = useMenu()
   const [top, setTop] = useState(false)
+  useEffect(() => makeRoom('.totop'), []) // 不壓到頁尾的字和按鈕
   const loc = useLocation()
   const first = useRef(true)
 
