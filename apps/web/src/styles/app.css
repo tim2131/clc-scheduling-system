@@ -2146,6 +2146,27 @@ p .i {
     padding-inline: 4px;
     font-size: clamp(12.5px, 3.6vw, 14px);
   }
+  /* 五個以上：排成四欄，不用左右滑 */
+  .tabs:has(button:nth-child(5)) {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+  .tabs:has(button:nth-child(5)) button {
+    padding-inline: 0;
+    font-size: clamp(12.5px, 3.6vw, 14px);
+  }
+  /* 英文的字比較長：放不下就換到下一行 */
+  html:lang(en) .tabs:not(.login-tabs) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 4px;
+    overflow: visible;
+  }
+  html:lang(en) .tabs:not(.login-tabs) button {
+    flex: 0 0 auto;
+    padding-inline: 8px;
+  }
   .modal .mf .btn.big {
     min-width: 0;
     flex: 1 1 140px;
