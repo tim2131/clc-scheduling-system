@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { scoreLevel } from '@sched/shared'
 import { useData } from '../../state/data'
 import { Icon } from '../../ui/Icon'
+import { Tabs } from '../../ui/Tabs'
 import { Check, hasLevel, LvChip, Options, Panel, SearchBox, sortStudents, TypeChip, usePager } from '../common'
 import { LEVEL_OPTIONS, openBatchLevel, openGradeEdit } from './levels'
 import { found } from '../../lib/search'
@@ -46,23 +47,15 @@ export default function PlacementPage() {
         </>
       }
     >
-      <div className="tabs" role="tablist">
-        {TABS.map(([k, l]) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={tab === k}
-            className={tab === k ? 'on' : ''}
-            onClick={() => {
-              setTab(k)
-              clear()
-            }}
-          >
-            {l}（{count[k]}）
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="判定狀態"
+        value={tab}
+        onPick={(k) => {
+          setTab(k)
+          clear()
+        }}
+        items={TABS.map(([k, l]) => [k, `${l}（${count[k]}）`] as const)}
+      />
       <div className="plbar">
         <div className="fld">
           <label htmlFor="pfSug">系統建議級數：</label>

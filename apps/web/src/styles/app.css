@@ -2140,10 +2140,17 @@ p .i {
     padding: 8px 10px;
     font-size: 14px;
   }
+  /* 三個頁籤：平均分一整排，不用滑就看得到全部 */
+  .tabs:has(button:nth-child(3):last-child) button {
+    flex: 1 1 auto;
+    padding-inline: 4px;
+    font-size: clamp(12.5px, 3.6vw, 14px);
+  }
   .modal .mf .btn.big {
     min-width: 0;
     flex: 1 1 140px;
-    font-size: 17px;
+    padding-inline: 8px;
+    font-size: clamp(15px, 4.35vw, 17px);
   }
   .drawer .db {
     padding: 14px;
